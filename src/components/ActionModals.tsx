@@ -21,10 +21,11 @@ import {
   Users,
   Wallet,
   X,
+  XCircle,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import QRCode from 'qrcode';
-import { FAQ_ITEMS, QUICK_SUPPORT_TOPICS, USDT_OFFERS } from '../data/catalog';
+import { USDT_OFFERS } from '../data/catalog';
 import { getT } from '../i18n';
 import { ApiError } from '../services/apiClient';
 import {
@@ -33,6 +34,7 @@ import {
   formatCountdown,
   formatTimestamp,
   formatUsd,
+  getTelegramUrl,
   getTodayIsoDate,
   isSafeHttpsUrl,
   roundMoney,
@@ -172,6 +174,9 @@ interface ActionModalsProps {
   ) => Promise<void>;
   onCancelPendingTx: (tx: WalletTransaction) => Promise<void>;
   onSubmitWithdraw: (amount: number, method: PaymentProvider, destination: string) => Promise<void>;
+  onPurchasePlanWithBalance: (
+    offer: UsdtOffer
+  ) => Promise<{ ok: boolean; order: UsdtOrder; newBalance: number }>;
   onCreateBuyOrder: (offer: UsdtOffer, network: BuyNetwork) => Promise<void>;
   onSubmitOrderProof: (
     order: UsdtOrder,
@@ -221,6 +226,7 @@ export function ActionModals({
   onSubmitDeposit,
   onCancelPendingTx,
   onSubmitWithdraw,
+  onPurchasePlanWithBalance,
   onCreateBuyOrder,
   onSubmitOrderProof,
   onCancelUnpaidOrder,
@@ -307,6 +313,11 @@ export function ActionModals({
 
   // Order / Rewards / Action error states
   const [orderActionErr, setOrderActionErr] = useState('');
+  const [purchaseResult, setPurchaseResult] = useState<
+    | null
+    | { ok: true; order: UsdtOrder; newBalance: number }
+    | { ok: false; reason: 'insufficient_balance' | 'error'; message: string }
+  >(null);
   const [rewardErr, setRewardErr] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
 
@@ -341,6 +352,14 @@ export function ActionModals({
           return bn
             ? 'এই পুরস্কারটি নেওয়ার জন্য প্রয়োজনীয় সম্পন্ন অর্ডার এখনো পূরণ হয়নি।'
             : 'Completed order requirement is not met yet.';
+        case 'FEATURE_DISABLED':
+          return bn
+            ? 'এই সেবাটি অ্যাডমিন দ্বারা সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+            : 'This feature is temporarily paused by administration.';
+        case 'REGISTRATION_CLOSED':
+          return bn
+            ? 'নতুন নিবন্ধন সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+            : 'New registration is temporarily paused.';
         case 'TOO_MANY_REQUESTS':
           return t.authErrorTooManyRequests;
         case 'INVALID_INPUT':
@@ -385,6 +404,7 @@ export function ActionModals({
     setProofErr('');
     setSettingsErr('');
     setOrderActionErr('');
+    setPurchaseResult(null);
     setRewardErr('');
     setBusy(false);
 
@@ -521,12 +541,33 @@ export function ActionModals({
 
   const meta = getHeaderMeta();
 
+  const maxDepositLimit = Math.min(
+    VALIDATION_LIMITS.maxAmount,
+    platformConfig.maxDeposit || VALIDATION_LIMITS.maxAmount
+  );
+  const maxWithdrawLimit = Math.min(
+    VALIDATION_LIMITS.maxAmount,
+    platformConfig.maxWithdraw || VALIDATION_LIMITS.maxAmount
+  );
+
   const handleDepositSubmit = async () => {
+    if (platformConfig.depositEnabled === false) {
+      setDepErr(
+        bn
+          ? 'ডিপোজিট সেবা সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+          : 'Deposits are temporarily paused by administration.'
+      );
+      return;
+    }
     const activeDepCh = getChannelInfo(depProvider);
     const channelMin = Math.max(platformConfig.minDeposit, activeDepCh?.minAmount || 1);
     const num = Number(depAmount);
-    if (!Number.isFinite(num) || num < channelMin || num > VALIDATION_LIMITS.maxAmount) {
-      setDepErr(`${t.invalidAmountMin} ${formatUsd(channelMin)} USD`);
+    if (!Number.isFinite(num) || num < channelMin || num > maxDepositLimit) {
+      setDepErr(
+        bn
+          ? `পরিমাণ ${formatUsd(channelMin)} থেকে ${formatUsd(maxDepositLimit)} USD এর মধ্যে হতে হবে।`
+          : `Amount must be between ${formatUsd(channelMin)} and ${formatUsd(maxDepositLimit)} USD.`
+      );
       return;
     }
     if (depSender.trim().length < VALIDATION_LIMITS.senderAccountMin) {
@@ -551,11 +592,23 @@ export function ActionModals({
 
   const handleWithdrawSubmit = async () => {
     if (!profile) return;
+    if (platformConfig.withdrawEnabled === false) {
+      setWdErr(
+        bn
+          ? 'উত্তোলন সেবা সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+          : 'Withdrawals are temporarily paused by administration.'
+      );
+      return;
+    }
     const activeWdCh = getChannelInfo(wdProvider);
     const channelMin = Math.max(platformConfig.minWithdraw, activeWdCh?.minAmount || 1);
     const num = Number(wdAmount);
-    if (!Number.isFinite(num) || num < channelMin || num > VALIDATION_LIMITS.maxAmount) {
-      setWdErr(`${t.invalidAmountMin} ${formatUsd(channelMin)} USD`);
+    if (!Number.isFinite(num) || num < channelMin || num > maxWithdrawLimit) {
+      setWdErr(
+        bn
+          ? `পরিমাণ ${formatUsd(channelMin)} থেকে ${formatUsd(maxWithdrawLimit)} USD এর মধ্যে হতে হবে।`
+          : `Amount must be between ${formatUsd(channelMin)} and ${formatUsd(maxWithdrawLimit)} USD.`
+      );
       return;
     }
     if (num > profile.balance) {
@@ -650,7 +703,7 @@ export function ActionModals({
 
   const todayIso = getTodayIsoDate();
   const alreadyClaimedDaily = profile?.dailyCheckInDate === todayIso;
-  const faqList = FAQ_ITEMS[lang];
+  const faqList = lang === 'bn' ? platformConfig.faqItemsBn : platformConfig.faqItemsEn;
 
   const getOrderStatusText = (status: UsdtOrder['status']) => {
     if (status === 'awaiting_payment') return t.statusAwaiting;
@@ -673,113 +726,248 @@ export function ActionModals({
       onClose={onClose}
       closeLabel={t.close}
     >
-      {/* STEP 1: REVIEW BUY ORDER BEFORE CREATING */}
-      {sheet?.type === 'confirm_order' && (
-        <div className="space-y-4">
-          {/* 3-step progress indicator */}
-          <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] font-bold">
-            <div className="rounded-lg bg-[#0B6B53] text-white py-1.5">{t.step1Label}</div>
-            <div className="rounded-lg bg-[#ECF5F1] text-[#5A6E67] py-1.5">{t.step2Label}</div>
-            <div className="rounded-lg bg-[#ECF5F1] text-[#5A6E67] py-1.5">{t.step3Label}</div>
-          </div>
+      {/* STEP 1: PURCHASE PLAN USING ACCOUNT BALANCE */}
+      {sheet?.type === 'confirm_order' && (() => {
+        const offer = sheet.offer;
+        const currentBalance = Number(profile?.balance ?? 0);
+        const hasEnoughBalance = currentBalance >= offer.amount;
 
-          <div className="flex items-center gap-3 rounded-2xl bg-[#ECF5F1] p-4">
-            <ExchangeBadge provider={sheet.offer.provider} />
-            <div>
-              <p className="font-display text-xl font-extrabold text-[#10231D] tabular-nums">
-                {formatUsd(sheet.offer.amount)} USDT
-              </p>
-              <p className="text-xs text-[#5A6E67]">
-                {sheet.offer.category === 'usdt_task' ? t.tabUsdtTask : t.tabUsdt} ·{' '}
-                {formatUsd(sheet.offer.rewardRate)}%
-              </p>
+        if (purchaseResult?.ok) {
+          return (
+            <div className="space-y-4 text-center py-2">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E8F6F0] text-[#0B6B53]">
+                <CheckCircle2 className="h-9 w-9" />
+              </div>
+
+              <div>
+                <h4 className="text-lg font-extrabold text-[#10231D]">{t.orderSuccessTitle}</h4>
+                <p className="mt-1.5 text-xs sm:text-sm text-[#4B645C] leading-relaxed">
+                  {t.orderSuccessDesc}
+                </p>
+              </div>
+
+              <div className="divide-y divide-[#EFF5F2] rounded-2xl border border-[#DCEEE6] bg-[#F7FBF9] px-4 text-sm text-left">
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-[#5A6E67]">{t.deductedAmountLabel}</span>
+                  <span className="font-display font-extrabold text-[#B42318] tabular-nums">
+                    -{formatUsd(offer.amount)} USD
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-[#5A6E67]">{t.expectedProfit}</span>
+                  <span className="font-display font-bold text-[#0F8C6C] tabular-nums">
+                    +{formatUsd(offer.profit)} USD
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-[#5A6E67]">{t.remainingBalanceLabel}</span>
+                  <span className="font-display font-extrabold text-[#0B6B53] tabular-nums">
+                    {formatUsd(purchaseResult.newBalance)} USD
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-[#5A6E67]">{t.orderIdLabel}</span>
+                  <span className="font-mono text-xs font-bold text-[#10231D] tabular-nums">
+                    {purchaseResult.order.id.slice(-10).toUpperCase()}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center gap-2 rounded-xl bg-[#E8F6F0] px-3.5 py-2.5 text-xs font-bold text-[#0B6B53]">
+                <Bell className="h-4 w-4 shrink-0" />
+                <span>
+                  {bn
+                    ? 'অর্ডার কনফার্মেশন নোটিফিকেশন পাঠানো হয়েছে।'
+                    : 'Order confirmation notification sent.'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full min-h-[48px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] text-sm font-bold text-white cursor-pointer"
+              >
+                {t.verifySuccessOkBtn}
+              </button>
             </div>
-          </div>
+          );
+        }
 
-          <div>
-            <p className="text-xs font-semibold text-[#415750] mb-2">{t.selectNetwork}</p>
-            <div className="flex flex-wrap gap-2">
-              {buyChannels.map((ch) => (
+        if (purchaseResult && !purchaseResult.ok) {
+          return (
+            <div className="space-y-4 text-center py-2">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#FEF2F2] text-[#B42318]">
+                <XCircle className="h-9 w-9" />
+              </div>
+
+              <div>
+                <h4 className="text-lg font-extrabold text-[#991B1B]">
+                  {t.orderUnsuccessfulTitle}
+                </h4>
+                <p className="mt-1.5 text-xs sm:text-sm text-[#5A6E67] leading-relaxed">
+                  {purchaseResult.message}
+                </p>
+              </div>
+
+              <div className="divide-y divide-[#FDE8E8] rounded-2xl border border-[#FECACA] bg-[#FEF2F2]/70 px-4 text-sm text-left">
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-[#5A6E67]">{t.planPriceLabel}</span>
+                  <span className="font-display font-bold text-[#10231D] tabular-nums">
+                    {formatUsd(offer.amount)} USD
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-[#5A6E67]">{t.yourBalanceLabel}</span>
+                  <span className="font-display font-extrabold text-[#B42318] tabular-nums">
+                    {formatUsd(currentBalance)} USD
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
-                  key={ch.id}
                   type="button"
-                  onClick={() => setBuyNetwork(ch.name)}
-                  className={`min-h-[40px] rounded-xl px-3 text-xs font-bold transition-colors cursor-pointer ${
-                    buyNetwork === ch.name
-                      ? 'bg-[#0B6B53] text-white'
-                      : 'bg-[#F3F8F6] text-[#10231D] hover:bg-[#E2EFE9]'
+                  onClick={onClose}
+                  className="min-h-[46px] rounded-xl bg-[#ECF3F0] text-sm font-bold text-[#10231D] cursor-pointer"
+                >
+                  {t.close}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenSheet({ type: 'deposit' })}
+                  className="min-h-[46px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] text-sm font-bold text-white cursor-pointer"
+                >
+                  {t.depositNowBtn}
+                </button>
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 rounded-2xl bg-[#ECF5F1] p-4">
+              <ExchangeBadge provider={offer.provider} />
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-xl font-extrabold text-[#10231D] tabular-nums">
+                  {formatUsd(offer.amount)} USDT
+                </p>
+                <p className="text-xs text-[#5A6E67]">
+                  {offer.category === 'usdt_task' ? t.tabUsdtTask : t.tabUsdt} ·{' '}
+                  {formatUsd(offer.rewardRate)}%
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[#EFF5F2] rounded-2xl border border-[#E5EFEA] px-4 text-sm">
+              <div className="flex items-center justify-between py-3">
+                <span className="text-[#5A6E67]">{t.selectMethod}</span>
+                <span className="font-bold text-[#0B6B53]">{t.accountBalanceMethod}</span>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <span className="text-[#5A6E67]">{t.yourBalanceLabel}</span>
+                <span
+                  className={`font-display font-extrabold tabular-nums ${
+                    hasEnoughBalance ? 'text-[#0B6B53]' : 'text-[#B42318]'
                   }`}
                 >
-                  {ch.name}
-                </button>
-              ))}
+                  {formatUsd(currentBalance)} USD
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <span className="text-[#5A6E67]">{t.planPriceLabel}</span>
+                <span className="font-display font-bold tabular-nums">
+                  {formatUsd(offer.amount)} USD
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <span className="text-[#5A6E67]">{t.expectedProfit}</span>
+                <span className="font-display font-bold text-[#0F8C6C] tabular-nums">
+                  +{formatUsd(offer.profit)} USD
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <span className="text-[#5A6E67]">{t.totalReturn}</span>
+                <span className="font-display font-extrabold text-[#10231D] tabular-nums">
+                  {formatUsd(offer.amount + offer.profit)} USD
+                </span>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#5A6E67] leading-relaxed">{t.confirmTakeOrderDesc}</p>
+
+            {platformConfig.planPurchaseEnabled === false && (
+              <p className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2 text-xs font-semibold text-[#92400E]">
+                {bn
+                  ? 'নতুন প্ল্যান অর্ডার নেওয়া সাময়িকভাবে বন্ধ আছে।'
+                  : 'Plan purchases are temporarily paused by administration.'}
+              </p>
+            )}
+
+            {orderActionErr && (
+              <p className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#B42318]">
+                {orderActionErr}
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[48px] rounded-xl bg-[#ECF3F0] text-sm font-bold text-[#10231D] cursor-pointer"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={busy || platformConfig.planPurchaseEnabled === false}
+                onClick={async () => {
+                  if (platformConfig.planPurchaseEnabled === false) return;
+                  setOrderActionErr('');
+                  if (currentBalance < offer.amount) {
+                    setPurchaseResult({
+                      ok: false,
+                      reason: 'insufficient_balance',
+                      message: t.orderUnsuccessfulBalanceDesc,
+                    });
+                    onShowToast?.(t.orderUnsuccessfulToast);
+                    return;
+                  }
+                  setBusy(true);
+                  try {
+                    const res = await onPurchasePlanWithBalance(offer);
+                    setPurchaseResult({
+                      ok: true,
+                      order: res.order,
+                      newBalance: res.newBalance,
+                    });
+                  } catch (err) {
+                    if (err instanceof ApiError && err.code === 'INSUFFICIENT_BALANCE') {
+                      setPurchaseResult({
+                        ok: false,
+                        reason: 'insufficient_balance',
+                        message: t.orderUnsuccessfulBalanceDesc,
+                      });
+                      onShowToast?.(t.orderUnsuccessfulToast);
+                    } else {
+                      setPurchaseResult({
+                        ok: false,
+                        reason: 'error',
+                        message: formatModalError(err),
+                      });
+                    }
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="sm:col-span-2 min-h-[48px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-60 text-sm font-bold text-white cursor-pointer"
+              >
+                {busy ? t.loadingText : t.buyPlanBtn}
+              </button>
             </div>
           </div>
-
-          <div className="divide-y divide-[#EFF5F2] rounded-2xl border border-[#E5EFEA] px-4 text-sm">
-            <div className="flex items-center justify-between py-3">
-              <span className="text-[#5A6E67]">{t.orderAmount}</span>
-              <span className="font-display font-bold tabular-nums">
-                {formatUsd(sheet.offer.amount)} USDT
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-[#5A6E67]">{t.expectedProfit}</span>
-              <span className="font-display font-bold text-[#0F8C6C] tabular-nums">
-                +{formatUsd(sheet.offer.profit)} USD
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-[#5A6E67]">{t.totalReturn}</span>
-              <span className="font-display font-extrabold text-[#10231D] tabular-nums">
-                {formatUsd(sheet.offer.amount + sheet.offer.profit)} USD
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-[#5A6E67]">{t.estTime}</span>
-              <span className="font-semibold tabular-nums">
-                {platformConfig.orderExpiryMinutes} {t.minutes}
-              </span>
-            </div>
-          </div>
-
-          <p className="text-xs text-[#5A6E67] leading-relaxed">{t.confirmTakeOrderDesc}</p>
-
-          {orderActionErr && (
-            <p className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#B42318]">
-              {orderActionErr}
-            </p>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[48px] rounded-xl bg-[#ECF3F0] text-sm font-bold text-[#10231D] cursor-pointer"
-            >
-              {t.cancel}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                setOrderActionErr('');
-                setBusy(true);
-                try {
-                  await onCreateBuyOrder(sheet.offer, buyNetwork);
-                } catch (err) {
-                  setOrderActionErr(formatModalError(err));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              className="sm:col-span-2 min-h-[48px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-60 text-sm font-bold text-white cursor-pointer"
-            >
-              {t.createOrderBtn}
-            </button>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* STEP 2: ACTIVE ORDER PAYMENT CHECKOUT & TXID PROOF SUBMISSION */}
       {sheet?.type === 'order_payment' && (() => {
@@ -1079,8 +1267,22 @@ export function ActionModals({
               })
             : '0.00';
 
+        const depositsOpen = platformConfig.depositEnabled !== false;
+        const maxAllowedDep = Math.max(channelMin, maxDepositLimit);
+
         return (
           <div className="space-y-4">
+            {!depositsOpen && (
+              <div className="flex items-center gap-2 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2.5 text-xs font-semibold text-[#92400E]">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  {bn
+                    ? 'ডিপোজিট সেবা সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+                    : 'Deposits are temporarily paused by administration.'}
+                </span>
+              </div>
+            )}
+
             <div>
               <p className="text-xs font-semibold text-[#415750] mb-2">{t.selectMethod}</p>
               <div className="flex flex-wrap gap-2">
@@ -1133,14 +1335,14 @@ export function ActionModals({
                   {t.amountUsd}
                 </label>
                 <span className="text-[11px] font-medium text-[#647972] tabular-nums">
-                  {t.limitLabel} {formatUsd(channelMin)} – {VALIDATION_LIMITS.maxAmount} USD
+                  {t.limitLabel} {formatUsd(channelMin)} – {formatUsd(maxAllowedDep)} USD
                 </span>
               </div>
               <input
                 id="dep-amount"
                 type="number"
                 min={channelMin}
-                max={VALIDATION_LIMITS.maxAmount}
+                max={maxAllowedDep}
                 step="0.5"
                 value={depAmount}
                 onChange={(e) => {
@@ -1225,7 +1427,7 @@ export function ActionModals({
 
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !depositsOpen}
               onClick={() => void handleDepositSubmit()}
               className="w-full min-h-[50px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
             >
@@ -1236,8 +1438,25 @@ export function ActionModals({
       })()}
 
       {/* WITHDRAW */}
-      {sheet?.type === 'withdraw' && profile && (
+      {sheet?.type === 'withdraw' && profile && (() => {
+        const withdrawsOpen = platformConfig.withdrawEnabled !== false;
+        const activeWdCh = getChannelInfo(wdProvider);
+        const wdMin = Math.max(platformConfig.minWithdraw, activeWdCh?.minAmount || 1);
+        const wdMax = Math.max(wdMin, Math.min(profile.balance, maxWithdrawLimit));
+
+        return (
         <div className="space-y-4">
+          {!withdrawsOpen && (
+            <div className="flex items-center gap-2 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2.5 text-xs font-semibold text-[#92400E]">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>
+                {bn
+                  ? 'উত্তোলন সেবা সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+                  : 'Withdrawals are temporarily paused by administration.'}
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between rounded-2xl bg-[#ECF5F1] px-4 py-3">
             <span className="text-xs font-medium text-[#5A6E67]">{t.availableBalance}</span>
             <span className="font-display text-base font-extrabold text-[#0B6B53] tabular-nums">
@@ -1308,14 +1527,19 @@ export function ActionModals({
           </div>
 
           <div>
-            <label htmlFor="wd-amount" className="block text-xs font-semibold text-[#415750] mb-1.5">
-              {t.amountUsd}
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label htmlFor="wd-amount" className="text-xs font-semibold text-[#415750]">
+                {t.amountUsd}
+              </label>
+              <span className="text-[11px] font-medium text-[#647972] tabular-nums">
+                {t.limitLabel} {formatUsd(wdMin)} – {formatUsd(maxWithdrawLimit)} USD
+              </span>
+            </div>
             <input
               id="wd-amount"
               type="number"
-              min={platformConfig.minWithdraw}
-              max={profile.balance}
+              min={wdMin}
+              max={wdMax}
               step="0.5"
               value={wdAmount}
               onChange={(e) => {
@@ -1349,14 +1573,15 @@ export function ActionModals({
 
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !withdrawsOpen}
             onClick={() => void handleWithdrawSubmit()}
             className="w-full min-h-[50px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
           >
             {t.submitWithdraw}
           </button>
         </div>
-      )}
+        );
+      })()}
 
       {/* ALL ORDERS / ORDER HISTORY */}
       {sheet?.type === 'orders' && (
@@ -1478,44 +1703,16 @@ export function ActionModals({
       {/* PAYMENT METHODS & CONTACT POLICY */}
       {sheet?.type === 'payment_methods' && (
         <div className="space-y-5">
-          {/* Transparency & Operations Policy Card */}
-          <div className="rounded-2xl bg-[#EAF5F1] border border-[#BCE2D4] p-4 sm:p-5 space-y-3 text-[#0B221D]">
-            <h4 className="text-xs sm:text-sm font-extrabold text-[#064C3F]">
-              আমাদের স্বচ্ছতা ও পরিচালনা নীতিমালা:
-            </h4>
-            <p className="text-[11px] sm:text-xs leading-relaxed text-[#23443B]">
-              International Earning Pay সর্বদা শতভাগ সততা ও স্বচ্ছতার সাথে প্রতিটি লেনদেন সম্পন্ন করে। আমাদের প্রতিষ্ঠানটি আন্তর্জাতিকভাবে বাইনান্স (Binance) কর্তৃপক্ষ এবং বাংলাদেশের বিকাশ (bKash), নগদ (Nagad), রকেট (Rocket) ও ব্যাংক ট্রান্সফার ব্যবস্থার প্রচলিত নিয়মকানুন ও নির্দেশনা যথাযথভাবে অনুসরণ করে পরিচালিত হয়। তাই আপনারা কোনো ধরনের দুশ্চিন্তা ছাড়াই সম্পূর্ণ নিরাপদে আপনাদের লেনদেন সম্পন্ন করতে পারবেন।
-            </p>
-            <div className="space-y-1 text-[11px] sm:text-xs font-semibold text-[#1F3E35]">
-              <p className="font-extrabold text-[#064C3F]">🌟 আমাদের বিশেষত্বসমূহ:</p>
-              <p>⚡️ সর্বোচ্চ দ্রুততার সাথে পেমেন্ট কনফার্মেশন।</p>
-              <p>🔒 শতভাগ নিরাপদ, স্বচ্ছ ও নিয়মতান্ত্রিক লেনদেনের নিশ্চয়তা।</p>
-              <p>💳 বিকাশ, নগদ, রকেট এবং ব্যাংক ট্রান্সফারের সহজ সুবিধা।</p>
-              <p>🤝 সার্বক্ষণিক ও আন্তরিক কাস্টমার সাপোর্ট।</p>
-            </div>
-            <div className="rounded-xl bg-white border border-[#C5E5D8] p-3 space-y-1.5">
-              <p className="text-[11px] font-bold text-[#355248]">
-                📩 যেকোনো প্রয়োজনে বা লেনদেনের জন্য সরাসরি যোগাযোগ করুন:
-              </p>
-              <button
-                type="button"
-                onClick={() => onCopyText('@International_Earning_Pay')}
-                className="w-full flex items-center justify-between gap-2 rounded-lg bg-[#0B6B53] hover:bg-[#085743] px-3.5 py-2.5 text-xs font-bold text-white transition-colors cursor-pointer"
-              >
-                <span>Telegram Support: @International_Earning_Pay</span>
-                <Copy className="h-3.5 w-3.5 shrink-0" />
-              </button>
-            </div>
-            <div className="text-[11px] text-[#415750] leading-relaxed pt-1 border-t border-[#D3E8E0]">
-              <p>
-                আমাদের সাথে থাকার জন্য এবং আমাদের ওপর আস্থা রাখার জন্য আপনাদের সকলকে আবারও আন্তরিক ধন্যবাদ ও অভিনন্দন। আপনাদের সফলতা ও সমৃদ্ধি কামনা করছি।
-              </p>
-              <p className="mt-2 font-bold text-[#0B221D]">ধন্যবাদান্তে ও শুভেচ্ছান্তে,</p>
-              <p className="font-extrabold text-[#064C3F]">ক্যাপ্টেন ডিএম মোঃ হাবিবুর রহমান</p>
-              <p className="text-[10px] text-[#5A6E67]">Founder & CEO</p>
-              <p className="font-bold text-[#0B221D]">International Earning Pay</p>
-            </div>
-          </div>
+          {/* Dynamic Transparency & Operations Policy Card */}
+          <TransparencyPolicySection
+            lang={lang}
+            brandName={platformConfig.siteName}
+            officialTelegramHandle={platformConfig.officialTelegramHandle}
+            founderName={bn ? platformConfig.founderNameBn : platformConfig.founderNameEn}
+            founderTitle={platformConfig.founderTitle}
+            policyStatement={bn ? platformConfig.policyStatementBn : platformConfig.policyStatementEn}
+            onCopyText={onCopyText}
+          />
 
           {/* Binance Supported Featured Card */}
           <div className="rounded-2xl bg-gradient-to-r from-[#0C211B] via-[#0B3C2F] to-[#125542] p-4 text-white shadow-md border border-[#F3BA2F]/35">
@@ -1695,12 +1892,23 @@ export function ActionModals({
       )}
 
       {/* LIVE SUPPORT */}
-      {sheet?.type === 'support' && (
+      {sheet?.type === 'support' && (() => {
+        const supportChannelUrl = isSafeHttpsUrl(platformConfig.supportUrl)
+          ? platformConfig.supportUrl
+          : getTelegramUrl(platformConfig.officialTelegramHandle);
+        const supportWelcomeMsg = bn
+          ? platformConfig.supportWelcomeBn
+          : platformConfig.supportWelcomeEn;
+        const quickTopics = bn
+          ? platformConfig.quickSupportTopicsBn
+          : platformConfig.quickSupportTopicsEn;
+
+        return (
         <div className="flex flex-col h-[58dvh] sm:h-[430px]">
           <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-            {isSafeHttpsUrl(platformConfig.supportUrl) && (
+            {isSafeHttpsUrl(supportChannelUrl) && (
               <a
-                href={platformConfig.supportUrl}
+                href={supportChannelUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-between gap-2 rounded-xl bg-[#0B6B53] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#085743]"
@@ -1714,11 +1922,11 @@ export function ActionModals({
               </a>
             )}
             <div className="max-w-[88%] rounded-2xl rounded-tl-md bg-[#ECF5F1] px-4 py-3 text-xs sm:text-sm text-[#10231D] leading-relaxed">
-              {t.supportWelcome}
+              {supportWelcomeMsg}
             </div>
             {supportMessages.length === 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {QUICK_SUPPORT_TOPICS[lang].map((topic) => (
+                {quickTopics.map((topic) => (
                   <button
                     key={topic}
                     type="button"
@@ -1781,7 +1989,8 @@ export function ActionModals({
             </button>
           </form>
         </div>
-      )}
+        );
+      })()}
 
       {/* FAQ */}
       {(sheet?.type === 'faq' || sheet?.type === 'guest_help') && (
@@ -1836,8 +2045,9 @@ export function ActionModals({
             </div>
             <button
               type="button"
-              disabled={alreadyClaimedDaily || busy}
+              disabled={alreadyClaimedDaily || busy || platformConfig.dailyCheckInEnabled === false}
               onClick={async () => {
+                if (platformConfig.dailyCheckInEnabled === false) return;
                 setRewardErr('');
                 setBusy(true);
                 try {
@@ -1850,7 +2060,11 @@ export function ActionModals({
               }}
               className="w-full min-h-[46px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:bg-[#C6DDD3] disabled:text-[#3D5E52] text-sm font-bold text-white cursor-pointer"
             >
-              {alreadyClaimedDaily
+              {platformConfig.dailyCheckInEnabled === false
+                ? bn
+                  ? 'দৈনিক চেক-ইন সাময়িকভাবে বন্ধ'
+                  : 'Daily Check-In Paused'
+                : alreadyClaimedDaily
                 ? t.claimedToday
                 : `${t.claimNow} (+${formatUsd(platformConfig.dailyCheckInBonus)} USD)`}
             </button>
@@ -2472,13 +2686,28 @@ export function ActionModals({
             {t.saveChanges}
           </button>
 
-          <SecurityGuidelinesSection lang={lang} onCopyText={onCopyText} />
+          <SecurityGuidelinesSection
+            lang={lang}
+            brandName={platformConfig.siteName}
+            officialTelegramHandle={platformConfig.officialTelegramHandle}
+            founderName={bn ? platformConfig.founderNameBn : platformConfig.founderNameEn}
+            founderTitle={platformConfig.founderTitle}
+            onCopyText={onCopyText}
+          />
         </div>
       )}
 
       {/* TRANSPARENCY & OPERATIONAL POLICY */}
       {sheet?.type === 'policy' && (
-        <TransparencyPolicySection lang={lang} onCopyText={onCopyText} />
+        <TransparencyPolicySection
+          lang={lang}
+          brandName={platformConfig.siteName}
+          officialTelegramHandle={platformConfig.officialTelegramHandle}
+          founderName={bn ? platformConfig.founderNameBn : platformConfig.founderNameEn}
+          founderTitle={platformConfig.founderTitle}
+          policyStatement={bn ? platformConfig.policyStatementBn : platformConfig.policyStatementEn}
+          onCopyText={onCopyText}
+        />
       )}
 
       {/* NOTIFICATIONS */}
@@ -2530,31 +2759,13 @@ export function ActionModals({
         <div className="space-y-3.5">
           {(sheet.topic === 'buy'
             ? lang === 'bn'
-              ? [
-                  '১. নিচের "কিনুন" ট্যাবে গিয়ে USDT Task অথবা USDT বিভাগ বেছে নিন।',
-                  '২. পছন্দের কার্ডে "ক্রয় অর্ডার নিন" ট্যাপ করুন এবং পেমেন্ট নেটওয়ার্ক (Binance Pay / TRC20 / BEP20) দেখে অর্ডার তৈরি করুন।',
-                  '৩. ১৫ মিনিটের মধ্যে প্রদত্ত ঠিকানায় সঠিক পরিমাণ USDT পাঠিয়ে আপনার প্রেরক UID ও TxID/Order ID জমা দিন।',
-                  '৪. অ্যাডমিন পেমেন্ট যাচাই করে অনুমোদন দিলেই মূল USD ও মুনাফা আপনার ওয়ালেটে যুক্ত হয়ে যাবে।',
-                ]
-              : [
-                  '1. Open the Buy tab and choose USDT Task or USDT.',
-                  '2. Tap Take Buy Order, pick a network (Binance Pay / TRC20 / BEP20), and create the order.',
-                  '3. Send the exact USDT amount within 15 minutes and submit your sender UID and TxID/Order ID.',
-                  '4. Once verified and approved by an admin, both the principal USD and reward profit are credited.',
-                ]
+              ? platformConfig.buyGuideStepsBn
+              : platformConfig.buyGuideStepsEn
             : lang === 'bn'
-            ? [
-                '১. "আমার > অ্যাড পেমেন্ট মাধ্যম" থেকে আপনার bKash, Nagad, Rocket, Binance Pay বা USDT ঠিকানা যুক্ত করুন।',
-                '২. ওয়ালেট থেকে "উত্তোলন" বাটনে ট্যাপ করুন (সর্বনিম্ন ' + formatUsd(platformConfig.minWithdraw) + ' USD)।',
-                '৩. অনুরোধ পাঠালে অ্যাডমিন যাচাই করে আপনার মাধ্যমে পাঠিয়ে দেবেন। যাচাইয়ের আগে চাইলে বাতিল করে ব্যালেন্স ফেরত নিতে পারবেন।',
-              ]
-            : [
-                '1. Save your bKash, Nagad, Rocket, Binance Pay, or USDT wallet address under Me > Add Payment Method.',
-                `2. Tap Withdraw from Wallet or Me (minimum ${formatUsd(platformConfig.minWithdraw)} USD).`,
-                '3. Once submitted, an admin verifies and processes your payout. You may cancel pending withdrawals for a refund.',
-              ]
-          ).map((step) => (
-            <p key={step} className="rounded-xl bg-[#F5F9F7] p-3.5 text-sm leading-relaxed text-[#1F352E]">
+            ? platformConfig.withdrawGuideStepsBn
+            : platformConfig.withdrawGuideStepsEn
+          ).map((step, idx) => (
+            <p key={`${idx}-${step.slice(0, 16)}`} className="rounded-xl bg-[#F5F9F7] p-3.5 text-sm leading-relaxed text-[#1F352E]">
               {step}
             </p>
           ))}

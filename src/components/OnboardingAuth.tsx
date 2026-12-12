@@ -50,6 +50,8 @@ interface OnboardingAuthProps {
   brandName?: string;
   logoText?: string;
   logoUrl?: string;
+  registrationEnabled?: boolean;
+  welcomeBonus?: number;
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -98,6 +100,8 @@ export function OnboardingAuth({
   brandName,
   logoText = 'IEP',
   logoUrl = '/assets/aistudio/photo_2026-12-12_20-18-24_4ae191a5.jpg',
+  registrationEnabled = true,
+  welcomeBonus = 5.5,
 }: OnboardingAuthProps) {
   const t = getT(lang);
   const displayBrand = brandName?.trim() || t.brand;
@@ -362,7 +366,7 @@ export function OnboardingAuth({
           <div className="mt-10 grid grid-cols-3 gap-6 border-t border-white/15 pt-8">
             <motion.div whileHover={{ y: -2 }}>
               <p className="font-display text-2xl font-extrabold tabular-nums text-[#FDE08D]">
-                5.50 USD
+                {(Number.isFinite(welcomeBonus) ? welcomeBonus : 5.5).toFixed(2)} USD
               </p>
               <p className="mt-1 text-xs text-emerald-100/80">{t.welcomeBonusTitle}</p>
             </motion.div>
@@ -552,6 +556,25 @@ export function OnboardingAuth({
               {t.registerTitle}
             </h2>
 
+            {!registrationEnabled ? (
+              <div className="mt-7 space-y-4">
+                <div
+                  role="alert"
+                  className="rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] p-4 text-sm font-semibold text-[#92400E] leading-relaxed"
+                >
+                  {bn
+                    ? 'নতুন একাউন্ট নিবন্ধন বর্তমানে অ্যাডমিন দ্বারা সাময়িকভাবে বন্ধ রাখা হয়েছে। ইতিমধ্যে একাউন্ট থাকলে লগইন করুন।'
+                    : 'New account registration is currently paused by administration. If you already have an account, please log in.'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="w-full min-h-[52px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] text-white font-bold text-base cursor-pointer"
+                >
+                  {t.login}
+                </button>
+              </div>
+            ) : (
             <form onSubmit={handleRegisterSubmit} noValidate className="mt-7 space-y-4">
               <div>
                 <label
@@ -711,6 +734,7 @@ export function OnboardingAuth({
                 {t.passwordRuleNotice}
               </p>
             </form>
+            )}
 
             <div className="mt-6 text-center">
               <button

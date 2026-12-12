@@ -212,46 +212,46 @@ export const QUICK_SUPPORT_TOPICS = {
 export const FAQ_ITEMS = {
   bn: [
     {
-      q: 'ক্রয় অর্ডার নিলে ব্যালেন্স কখন যোগ হবে?',
-      a: '"ক্রয় অর্ডার নিন" ট্যাপ করার পর নির্দিষ্ট ১৫ মিনিটের মধ্যে Binance Pay / TRC20 / BEP20-তে সঠিক পরিমাণ USDT পাঠিয়ে আপনার প্রেরকের UID ও TxID জমা দিন। অ্যাডমিন যাচাই করে অনুমোদন দিলেই মূল USD ও মুনাফা আপনার ওয়ালেটে যুক্ত হবে।',
+      q: 'প্ল্যান / ক্রয় অর্ডার নিলে ব্যালেন্স থেকে টাকা ও লাভ কিভাবে কাজ করে?',
+      a: '"কিনুন" ট্যাবে পছন্দের প্ল্যানে "ক্রয় অর্ডার নিন" ট্যাপ করুন। আপনার একাউন্ট ব্যালেন্সে পর্যাপ্ত USD থাকলে মূল পরিমাণ কেটে নিয়ে অর্ডারটি সফলভাবে সাবমিট হবে এবং নোটিফিকেশন পাবেন। অ্যাডমিন যাচাই সম্পন্ন করলে মূল USD ও নির্ধারিত মুনাফা আপনার ওয়ালেটে যুক্ত হবে।',
     },
     {
       q: 'কিভাবে নতুন একাউন্টে ওয়েলকাম বোনাস পাব?',
-      a: 'ইমেইল ও পাসওয়ার্ড দিয়ে নিবন্ধন এবং ইমেইল যাচাই সম্পন্ন করলেই স্বয়ংক্রিয়ভাবে ৫.৫০ USD ওয়েলকাম বোনাস আপনার ওয়ালেটে যুক্ত হয়ে যায়।',
+      a: 'ইমেইল ও পাসওয়ার্ড দিয়ে নিবন্ধন এবং ইমেইল যাচাই সম্পন্ন করলেই স্বয়ংক্রিয়ভাবে নির্ধারিত ওয়েলকাম বোনাস আপনার ওয়ালেটে যুক্ত হয়ে যায়।',
     },
     {
-      q: 'ভুলে অর্ডার নিয়ে ফেললে কী করব?',
-      a: 'পেমেন্ট প্রমাণ জমা দেওয়ার আগে যেকোনো সময় অর্ডার চেকআউট স্ক্রিন বা "সব অর্ডার" তালিকা থেকে "অর্ডার বাতিল করুন" বাটনে ট্যাপ করে অর্ডার বাতিল করতে পারবেন।',
+      q: 'আমার একাউন্টে ব্যালেন্স যোগ (Deposit) করব কিভাবে?',
+      a: 'ওয়ালেট বা "কিনুন > USDT" থেকে bKash, Nagad, Rocket বা Binance-এর প্রদত্ত নম্বরে পেমেন্ট করে আপনার প্রেরক নম্বর ও TrxID/TxHash জমা দিন। অ্যাডমিন অনুমোদন করলে ব্যালেন্স ও বোনাস যুক্ত হবে।',
     },
     {
       q: 'কিভাবে টাকা উত্তোলন (Withdraw) করব?',
-      a: 'প্রথমে "আমার > অ্যাড পেমেন্ট মাধ্যম" থেকে আপনার bKash, Nagad, Rocket, Binance Pay বা USDT ঠিকানা যুক্ত করুন। এরপর ওয়ালেট থেকে উত্তোলন অনুরোধ পাঠালে অ্যাডমিন যাচাই করে পাঠিয়ে দেবেন।',
+      a: 'প্রথমে "আমার > পেমেন্ট মাধ্যম ও নীতিমালা" থেকে আপনার bKash, Nagad, Rocket, Binance Pay বা USDT ঠিকানা যুক্ত করুন। এরপর ওয়ালেট থেকে উত্তোলন অনুরোধ পাঠালে অ্যাডমিন যাচাই করে পাঠিয়ে দেবেন।',
     },
     {
       q: 'আমার টিম রেফারেল কোড কিভাবে ব্যবহার করব?',
-      a: '"আমার > আমার টিম" থেকে আপনার ইউনিক কোড, লিংক বা QR কোড শেয়ার করুন। তারা নিবন্ধনের সময় কোডটি বসালে আপনার টিম সংখ্যা বৃদ্ধি পাবে।',
+      a: '"আমার > আমার টিম" থেকে আপনার ইউনিক কোড, লিংক বা QR কোড শেয়ার করুন। তারা নিবন্ধনের সময় কোডটি বসালে আপনি লেভেল অনুযায়ী রেফার কমিশন পাবেন।',
     },
   ],
   en: [
     {
-      q: 'When is balance credited after taking a buy order?',
-      a: 'After tapping Take Buy Order, transfer the exact USDT amount via Binance Pay, TRC20, or BEP20 within 15 minutes and submit your sender UID and TxID/Order ID. Once an admin verifies and approves it, both the principal USD and reward profit are credited to your wallet.',
+      q: 'How do plan orders and profits work?',
+      a: 'In the Buy tab, tap Take Buy Order on any plan. If your wallet balance covers the plan price, the amount is deducted cleanly and your order is submitted with a confirmation notification. Once verified by admin, both principal and profit are credited.',
     },
     {
       q: 'How do I receive the welcome bonus?',
-      a: 'Registering for the first time automatically credits a 5.50 USD welcome bonus to your available balance.',
+      a: 'Registering for the first time and completing email verification automatically credits the configured welcome bonus to your available balance.',
     },
     {
-      q: 'What if I opened a buy order by mistake?',
-      a: 'Before submitting payment proof, tap Cancel Order anytime from the payment checkout sheet or All Orders list.',
+      q: 'How do I deposit funds into my wallet?',
+      a: 'Open Deposit from Wallet or Buy > USDT, send the amount to the shown bKash, Nagad, Rocket, or Binance address, and submit your sender account and TrxID/TxHash for quick approval.',
     },
     {
       q: 'How do withdrawals work?',
-      a: 'Save your bKash, Nagad, Rocket, Binance Pay, or USDT wallet address under Me > Add Payment Method, then submit a withdrawal request from the Wallet tab. Pending withdrawals can be cancelled for a refund prior to admin approval.',
+      a: 'Save your bKash, Nagad, Rocket, Binance Pay, or USDT address under Me > Payment Methods, then submit a withdrawal request from the Wallet tab. Pending withdrawals can be cancelled for a refund prior to approval.',
     },
     {
       q: 'How does MyTeam referral tracking work?',
-      a: 'Copy your invite code or shareable link from Me > MyTeam. When a new member enters your code during registration, your invited member count increments automatically.',
+      a: 'Copy your invite code or shareable link from Me > MyTeam. When new members register with your code, your team count grows and multi-level commissions apply automatically.',
     },
   ],
 };

@@ -1,7 +1,10 @@
 import {
   normalizePlatformConfig,
+  type AdminAnalyticsSummary,
   type AdminMemberRecord,
+  type AdminOrderRow,
   type AdminSupportThread,
+  type AdminTransactionRow,
   type AdminVaultRecord,
   type AppNotification,
   type AuthUser,
@@ -37,8 +40,11 @@ export interface PublicPlatformInfo {
   maintenanceMode: boolean;
   maintenanceMessage: string;
   supportUrl: string;
+  officialTelegramHandle?: string;
   welcomeBonus: number;
   dailyCheckInBonus: number;
+  registrationEnabled?: boolean;
+  defaultLanguage?: Language;
 }
 
 export async function fetchPublicConfig(): Promise<PublicPlatformInfo> {
@@ -245,6 +251,27 @@ export async function openUsdtBuyOrder(
   return hydrateTimestamps(data.order) as unknown as UsdtOrder;
 }
 
+export async function purchasePlanWithBalance(
+  offerId: string,
+  lang: Language
+): Promise<{ ok: boolean; order: UsdtOrder; newBalance: number; notificationId: string }> {
+  const data = await apiRequest<{
+    ok: boolean;
+    order: Record<string, unknown>;
+    newBalance: number;
+    notificationId: string;
+  }>('/api/orders/purchase', {
+    method: 'POST',
+    body: { offerId, lang },
+  });
+  return {
+    ok: Boolean(data.ok),
+    order: hydrateTimestamps(data.order) as unknown as UsdtOrder,
+    newBalance: Number(data.newBalance ?? 0),
+    notificationId: String(data.notificationId ?? ''),
+  };
+}
+
 export async function submitBuyOrderProof(
   orderId: string,
   network: BuyNetwork,
@@ -411,6 +438,9 @@ export interface AdminBootstrapData {
   rewards: PlatformReward[];
   notifications: AppNotification[];
   supportThreads: AdminSupportThread[];
+  transactions: AdminTransactionRow[];
+  orders: AdminOrderRow[];
+  analytics: AdminAnalyticsSummary;
   config: PlatformConfig;
 }
 
@@ -427,8 +457,23 @@ export async function fetchAdminBootstrap(): Promise<AdminBootstrapData> {
     rewards?: Record<string, unknown>[];
     notifications: Record<string, unknown>[];
     supportThreads?: Array<Record<string, unknown> & { messages?: Record<string, unknown>[] }>;
+    transactions?: Record<string, unknown>[];
+    orders?: Record<string, unknown>[];
+    analytics?: Partial<AdminAnalyticsSummary>;
     config: Partial<PlatformConfig> & { updatedAtMs?: number | null };
   }>('/api/admin/bootstrap', { admin: true });
+
+  const reviews = raw.reviews.map((r) => hydrateTimestamps(r) as unknown as PendingReview);
+  const users = raw.users.map((r) => hydrateTimestamps(r) as unknown as UserProfile);
+  const supportThreads = (raw.supportThreads ?? []).map((thread) => {
+    const hydrated = hydrateTimestamps(thread) as unknown as AdminSupportThread;
+    return {
+      ...hydrated,
+      messages: (thread.messages ?? []).map(
+        (m) => hydrateTimestamps(m) as unknown as SupportMessage
+      ),
+    };
+  });
 
   return {
     currentUid: raw.currentUid,
@@ -440,20 +485,34 @@ export async function fetchAdminBootstrap(): Promise<AdminBootstrapData> {
     adminMembers: raw.adminMembers.map(
       (r) => hydrateTimestamps(r) as unknown as AdminMemberRecord
     ),
-    reviews: raw.reviews.map((r) => hydrateTimestamps(r) as unknown as PendingReview),
-    users: raw.users.map((r) => hydrateTimestamps(r) as unknown as UserProfile),
+    reviews,
+    users,
     packages: raw.packages.map((r) => hydrateTimestamps(r) as unknown as PlatformPackage),
     rewards: (raw.rewards ?? []).map((r) => hydrateTimestamps(r) as unknown as PlatformReward),
     notifications: raw.notifications.map((r) => hydrateTimestamps(r) as unknown as AppNotification),
-    supportThreads: (raw.supportThreads ?? []).map((thread) => {
-      const hydrated = hydrateTimestamps(thread) as unknown as AdminSupportThread;
-      return {
-        ...hydrated,
-        messages: (thread.messages ?? []).map(
-          (m) => hydrateTimestamps(m) as unknown as SupportMessage
-        ),
-      };
-    }),
+    supportThreads,
+    transactions: (raw.transactions ?? []).map(
+      (r) => hydrateTimestamps(r) as unknown as AdminTransactionRow
+    ),
+    orders: (raw.orders ?? []).map((r) => hydrateTimestamps(r) as unknown as AdminOrderRow),
+    analytics: {
+      totalUsers: raw.analytics?.totalUsers ?? users.length,
+      verifiedUsers: raw.analytics?.verifiedUsers ?? 0,
+      suspendedUsers: raw.analytics?.suspendedUsers ?? 0,
+      totalUserBalance: raw.analytics?.totalUserBalance ?? 0,
+      totalDepositApproved: raw.analytics?.totalDepositApproved ?? 0,
+      totalWithdrawApproved: raw.analytics?.totalWithdrawApproved ?? 0,
+      totalOrdersVolume: raw.analytics?.totalOrdersVolume ?? 0,
+      totalOrdersProfit: raw.analytics?.totalOrdersProfit ?? 0,
+      totalReferralPaid: raw.analytics?.totalReferralPaid ?? 0,
+      todayDepositApproved: raw.analytics?.todayDepositApproved ?? 0,
+      todayWithdrawApproved: raw.analytics?.todayWithdrawApproved ?? 0,
+      todayOrdersCount: raw.analytics?.todayOrdersCount ?? 0,
+      openSupportThreads:
+        raw.analytics?.openSupportThreads ?? supportThreads.filter((t) => t.needsReply).length,
+      pendingReviewsCount:
+        raw.analytics?.pendingReviewsCount ?? reviews.filter((r) => r.status === 'pending').length,
+    },
     config: normalizePlatformConfig(
       hydrateTimestamps(raw.config as Record<string, unknown>) as Partial<PlatformConfig>
     ),
@@ -587,10 +646,28 @@ export async function adminRevokeAccess(targetUid: string): Promise<void> {
   });
 }
 
+export async function adminUpdateUser(
+  targetUid: string,
+  input: { displayName?: string; usdtRate?: number; usdtBonusRate?: number }
+): Promise<void> {
+  await apiRequest(`/api/admin/users/${encodeURIComponent(targetUid)}/update`, {
+    method: 'PATCH',
+    body: input,
+    admin: true,
+  });
+}
+
 export async function adminReplySupport(targetUid: string, text: string): Promise<void> {
   await apiRequest(`/api/admin/support/${encodeURIComponent(targetUid)}/reply`, {
     method: 'POST',
     body: { text },
+    admin: true,
+  });
+}
+
+export async function adminDeleteSupportThread(targetUid: string): Promise<void> {
+  await apiRequest(`/api/admin/support/${encodeURIComponent(targetUid)}`, {
+    method: 'DELETE',
     admin: true,
   });
 }

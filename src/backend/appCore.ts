@@ -8,6 +8,7 @@ import {
   isSafeImageUrl,
   maskEmail,
   normalizePlatformConfig,
+  normalizeTelegramHandle,
   roundMoney,
   type PlatformConfig,
 } from '../types.ts';
@@ -619,6 +620,46 @@ function sanitizeConfigInput(raw: Partial<PlatformConfig>): PlatformConfig {
     if (!Number.isFinite(n)) return fallback;
     return Math.min(max, Math.max(min, n));
   };
+  const sanitizeStrList = (items: unknown, fallback: string[], maxLen: number, maxCount: number) => {
+    const arr = Array.isArray(items) ? items : [];
+    const cleaned = arr
+      .map((item) => String(item ?? '').trim().slice(0, maxLen))
+      .filter(Boolean)
+      .slice(0, maxCount);
+    return cleaned.length > 0 ? cleaned : fallback;
+  };
+  const sanitizeFaqList = (items: unknown, fallback: PlatformConfig['faqItemsBn'], prefix: string) => {
+    const arr = Array.isArray(items) ? items : [];
+    const cleaned = arr
+      .map((item, idx) => {
+        if (!item || typeof item !== 'object') return null;
+        const obj = item as { id?: unknown; q?: unknown; a?: unknown };
+        const q = String(obj.q ?? '').trim().slice(0, 220);
+        const a = String(obj.a ?? '').trim().slice(0, 1200);
+        if (!q || !a) return null;
+        return {
+          id:
+            String(obj.id || `${prefix}_${idx + 1}`)
+              .replace(/[^a-zA-Z0-9_-]/g, '')
+              .slice(0, 48) || `${prefix}_${idx + 1}`,
+          q,
+          a,
+        };
+      })
+      .filter((entry): entry is { id: string; q: string; a: string } => entry !== null)
+      .slice(0, 30);
+    return cleaned.length > 0 ? cleaned : fallback;
+  };
+
+  const minDeposit = roundMoney(clampNum(normalized.minDeposit, 0.5, 10000, 1));
+  const maxDeposit = roundMoney(
+    Math.max(minDeposit, clampNum(normalized.maxDeposit, minDeposit, 100000, 100000))
+  );
+  const minWithdraw = roundMoney(clampNum(normalized.minWithdraw, 0.5, 10000, 5));
+  const maxWithdraw = roundMoney(
+    Math.max(minWithdraw, clampNum(normalized.maxWithdraw, minWithdraw, 100000, 100000))
+  );
+
   return {
     ...normalized,
     siteName:
@@ -631,13 +672,22 @@ function sanitizeConfigInput(raw: Partial<PlatformConfig>): PlatformConfig {
     maintenanceMode: Boolean(normalized.maintenanceMode),
     maintenanceMessage: String(normalized.maintenanceMessage || '').trim().slice(0, 300),
     supportUrl: isSafeHttpsUrl(normalized.supportUrl) ? normalized.supportUrl.trim() : '',
+    officialTelegramHandle: normalizeTelegramHandle(normalized.officialTelegramHandle),
     usdtRate: clampNum(normalized.usdtRate, 0, 10000, 0),
     defaultBonusRate: clampNum(normalized.defaultBonusRate, 0, 100, 0),
-    minDeposit: clampNum(normalized.minDeposit, 1, 10000, 1),
-    minWithdraw: clampNum(normalized.minWithdraw, 1, 10000, 5),
+    minDeposit,
+    maxDeposit,
+    minWithdraw,
+    maxWithdraw,
     orderExpiryMinutes: Math.round(clampNum(normalized.orderExpiryMinutes, 5, 120, 15)),
     welcomeBonus: roundMoney(clampNum(normalized.welcomeBonus, 0, 1000, 5.5)),
     dailyCheckInBonus: roundMoney(clampNum(normalized.dailyCheckInBonus, 0, 100, 0.25)),
+    registrationEnabled: normalized.registrationEnabled !== false,
+    depositEnabled: normalized.depositEnabled !== false,
+    withdrawEnabled: normalized.withdrawEnabled !== false,
+    planPurchaseEnabled: normalized.planPurchaseEnabled !== false,
+    dailyCheckInEnabled: normalized.dailyCheckInEnabled !== false,
+    defaultLanguage: normalized.defaultLanguage === 'en' ? 'en' : 'bn',
     referralEnabled: Boolean(normalized.referralEnabled),
     referralOfferText: String(normalized.referralOfferText || '').trim().slice(0, 120),
     referralLevels: (normalized.referralLevels || []).slice(0, 10).map((lvl, idx) => ({
@@ -683,6 +733,79 @@ function sanitizeConfigInput(raw: Partial<PlatformConfig>): PlatformConfig {
           String(m.accountAddress || '').trim().slice(0, 160),
         ])
     ),
+    founderNameBn:
+      String(normalized.founderNameBn || '').trim().slice(0, 100) ||
+      DEFAULT_PLATFORM_CONFIG.founderNameBn,
+    founderNameEn:
+      String(normalized.founderNameEn || '').trim().slice(0, 100) ||
+      DEFAULT_PLATFORM_CONFIG.founderNameEn,
+    founderTitle:
+      String(normalized.founderTitle || '').trim().slice(0, 80) ||
+      DEFAULT_PLATFORM_CONFIG.founderTitle,
+    policyStatementBn:
+      String(normalized.policyStatementBn || '').trim().slice(0, 1200) ||
+      DEFAULT_PLATFORM_CONFIG.policyStatementBn,
+    policyStatementEn:
+      String(normalized.policyStatementEn || '').trim().slice(0, 1200) ||
+      DEFAULT_PLATFORM_CONFIG.policyStatementEn,
+    supportWelcomeBn:
+      String(normalized.supportWelcomeBn || '').trim().slice(0, 400) ||
+      DEFAULT_PLATFORM_CONFIG.supportWelcomeBn,
+    supportWelcomeEn:
+      String(normalized.supportWelcomeEn || '').trim().slice(0, 400) ||
+      DEFAULT_PLATFORM_CONFIG.supportWelcomeEn,
+    supportAutoReplyBn:
+      String(normalized.supportAutoReplyBn || '').trim().slice(0, 400) ||
+      DEFAULT_PLATFORM_CONFIG.supportAutoReplyBn,
+    supportAutoReplyEn:
+      String(normalized.supportAutoReplyEn || '').trim().slice(0, 400) ||
+      DEFAULT_PLATFORM_CONFIG.supportAutoReplyEn,
+    quickSupportTopicsBn: sanitizeStrList(
+      normalized.quickSupportTopicsBn,
+      DEFAULT_PLATFORM_CONFIG.quickSupportTopicsBn,
+      120,
+      8
+    ),
+    quickSupportTopicsEn: sanitizeStrList(
+      normalized.quickSupportTopicsEn,
+      DEFAULT_PLATFORM_CONFIG.quickSupportTopicsEn,
+      120,
+      8
+    ),
+    faqItemsBn: sanitizeFaqList(
+      normalized.faqItemsBn,
+      DEFAULT_PLATFORM_CONFIG.faqItemsBn,
+      'faq_bn'
+    ),
+    faqItemsEn: sanitizeFaqList(
+      normalized.faqItemsEn,
+      DEFAULT_PLATFORM_CONFIG.faqItemsEn,
+      'faq_en'
+    ),
+    buyGuideStepsBn: sanitizeStrList(
+      normalized.buyGuideStepsBn,
+      DEFAULT_PLATFORM_CONFIG.buyGuideStepsBn,
+      300,
+      12
+    ),
+    buyGuideStepsEn: sanitizeStrList(
+      normalized.buyGuideStepsEn,
+      DEFAULT_PLATFORM_CONFIG.buyGuideStepsEn,
+      300,
+      12
+    ),
+    withdrawGuideStepsBn: sanitizeStrList(
+      normalized.withdrawGuideStepsBn,
+      DEFAULT_PLATFORM_CONFIG.withdrawGuideStepsBn,
+      300,
+      12
+    ),
+    withdrawGuideStepsEn: sanitizeStrList(
+      normalized.withdrawGuideStepsEn,
+      DEFAULT_PLATFORM_CONFIG.withdrawGuideStepsEn,
+      300,
+      12
+    ),
     updatedAt: null,
   };
 }
@@ -697,6 +820,12 @@ export function initDatabaseSchema(db: SqlAdapter): void {
     // Column already exists
   }
   const now = Date.now();
+  try {
+    db.run("UPDATE orders SET status = 'cancelled', updated_at = ? WHERE status = 'awaiting_payment'", now);
+    db.run("UPDATE transactions SET status = 'cancelled', updated_at = ? WHERE status = 'awaiting_payment'", now);
+  } catch {
+    // Ignore cleanup errors
+  }
   const cfgRow = db.get<{ id: string }>('SELECT id FROM platform_config WHERE id = ?', 'main');
   if (!cfgRow) {
     db.run(
@@ -1141,8 +1270,11 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         maintenanceMode: cfg.maintenanceMode,
         maintenanceMessage: cfg.maintenanceMessage,
         supportUrl: cfg.supportUrl,
+        officialTelegramHandle: cfg.officialTelegramHandle,
         welcomeBonus: cfg.welcomeBonus,
         dailyCheckInBonus: cfg.dailyCheckInBonus,
+        registrationEnabled: cfg.registrationEnabled,
+        defaultLanguage: cfg.defaultLanguage,
       });
     }
 
@@ -1166,6 +1298,11 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       try {
         const waitSec = checkRateLimit(`reg:${req.ip}`, 15, 60_000);
         if (waitSec > 0) return json(req.headers, 429, { code: 'TOO_MANY_REQUESTS', retryAfterSec: waitSec });
+
+        const cfg = readPlatformConfig();
+        if (!cfg.registrationEnabled) {
+          return json(req.headers, 403, { code: 'REGISTRATION_CLOSED', message: 'New registrations are currently disabled.' });
+        }
 
         const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
         const password = String(body.password || '');
@@ -1612,6 +1749,9 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       const lang = body.lang === 'en' ? 'en' : 'bn';
       const today = getTodayIsoDate();
       const cfg = readPlatformConfig();
+      if (!cfg.dailyCheckInEnabled) {
+        return json(req.headers, 403, { code: 'FEATURE_DISABLED', message: 'Daily check-in is currently paused.' });
+      }
       const bonus = roundMoney(Math.max(0.01, Math.min(100, cfg.dailyCheckInBonus || 0.25)));
 
       try {
@@ -1668,13 +1808,16 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       }
       const uid = String(user.uid);
       const cfg = readPlatformConfig();
+      if (!cfg.depositEnabled) {
+        return json(req.headers, 403, { code: 'FEATURE_DISABLED', message: 'Deposits are currently paused.' });
+      }
       const amount = roundMoney(Number(body.amount));
       const payMethod = String(body.method || '').trim().slice(0, 60);
       const senderAccount = String(body.senderAccount || '').trim().slice(0, 100);
       const reference = String(body.reference || '').trim().slice(0, 120);
       const lang = body.lang === 'en' ? 'en' : 'bn';
 
-      if (!Number.isFinite(amount) || amount < cfg.minDeposit || amount > 100000) {
+      if (!Number.isFinite(amount) || amount < cfg.minDeposit || amount > cfg.maxDeposit) {
         return json(req.headers, 400, { code: 'INVALID_AMOUNT' });
       }
       if (!payMethod || reference.length < 4) {
@@ -1778,12 +1921,15 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       }
       const uid = String(user.uid);
       const cfg = readPlatformConfig();
+      if (!cfg.withdrawEnabled) {
+        return json(req.headers, 403, { code: 'FEATURE_DISABLED', message: 'Withdrawals are currently paused.' });
+      }
       const amount = roundMoney(Number(body.amount));
       const payMethod = String(body.method || '').trim().slice(0, 60);
       const destination = String(body.destination || '').trim().slice(0, 120);
       const lang = body.lang === 'en' ? 'en' : 'bn';
 
-      if (!Number.isFinite(amount) || amount < cfg.minWithdraw || amount > 100000) {
+      if (!Number.isFinite(amount) || amount < cfg.minWithdraw || amount > cfg.maxWithdraw) {
         return json(req.headers, 400, { code: 'INVALID_AMOUNT' });
       }
       if (!payMethod || destination.length < 4) {
@@ -1925,6 +2071,9 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       if (!offer) return json(req.headers, 404, { code: 'OFFER_NOT_FOUND' });
 
       const cfg = readPlatformConfig();
+      if (!cfg.planPurchaseEnabled) {
+        return json(req.headers, 403, { code: 'FEATURE_DISABLED', message: 'Plan purchases are currently paused.' });
+      }
       const receiverAddress = String(cfg.channels[network] || '').trim() || 'Contact Support';
       const orderId = newId('ord');
       const txId = newId('tx');
@@ -1972,6 +2121,158 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       });
       const created = db.get<DbRow>('SELECT * FROM orders WHERE id = ?', orderId)!;
       return json(req.headers, 201, { order: mapOrderRow(created) });
+    }
+
+    if (method === 'POST' && path === '/api/orders/purchase') {
+      const waitSec = checkRateLimit(`ord_buy:${req.ip}`, 25, 60_000);
+      if (waitSec > 0) return json(req.headers, 429, { code: 'TOO_MANY_REQUESTS', retryAfterSec: waitSec });
+
+      const auth = await requireVerifiedUser(req);
+      if ('status' in auth && 'body' in auth && !('uid' in auth)) return auth as ApiOutgoingResponse;
+      const user = auth as DbRow;
+      if (user.account_status === 'suspended') {
+        return json(req.headers, 403, { code: 'ACCOUNT_SUSPENDED', message: 'Your account is suspended.' });
+      }
+
+      const cfg = readPlatformConfig();
+      if (!cfg.planPurchaseEnabled) {
+        return json(req.headers, 403, { code: 'FEATURE_DISABLED', message: 'Plan purchases are currently paused.' });
+      }
+
+      const uid = String(user.uid);
+      const offerId = String(body.offerId || '').trim();
+      const lang = body.lang === 'en' ? 'en' : 'bn';
+      if (!offerId) {
+        return json(req.headers, 400, { code: 'INVALID_INPUT' });
+      }
+
+      const pkgRow = db.get<DbRow>('SELECT * FROM packages WHERE id = ? AND enabled = 1', offerId);
+      const offer = pkgRow ? mapPackageRow(pkgRow) : USDT_OFFERS.find((o) => o.id === offerId);
+      if (!offer) {
+        return json(req.headers, 404, { code: 'OFFER_NOT_FOUND' });
+      }
+
+      const orderId = newId('ord');
+      const txId = newId('tx');
+      const revId = newId('rev');
+      const notifId = newId('ntf');
+      const now = Date.now();
+      const refCode = `BAL-${orderId.slice(-8).toUpperCase()}`;
+
+      try {
+        let nextBalance = 0;
+        db.transaction(() => {
+          const fresh = db.get<DbRow>('SELECT * FROM users WHERE uid = ?', uid);
+          if (!fresh) throw new Error('USER_NOT_FOUND');
+
+          const currentBalance = roundMoney(Number(fresh.balance || 0));
+          if (currentBalance < offer.amount) {
+            throw new Error('INSUFFICIENT_BALANCE');
+          }
+
+          nextBalance = roundMoney(currentBalance - offer.amount);
+          db.run(
+            'UPDATE users SET balance = ?, updated_at = ? WHERE uid = ?',
+            nextBalance,
+            now,
+            uid
+          );
+
+          db.run(
+            `INSERT INTO transactions (
+              id, user_id, type, title, amount, bonus_amount, status,
+              method, sender_account, reference, order_id, reward_rate, created_at, updated_at
+            ) VALUES (?, ?, 'buy_usd', ?, ?, ?, 'pending', 'Wallet Balance', ?, ?, ?, ?, ?, ?)`,
+            txId,
+            uid,
+            lang === 'en' ? 'Plan Purchase' : 'প্ল্যান ক্রয়',
+            offer.amount,
+            offer.profit,
+            String(fresh.short_code || ''),
+            refCode,
+            orderId,
+            offer.rewardRate,
+            now,
+            now
+          );
+
+          db.run(
+            `INSERT INTO orders (
+              id, user_id, category, range_key, provider, network, receiver_address,
+              amount, profit, reward_rate, status, tx_id, tx_hash, sender_account,
+              expires_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'Wallet Balance', 'Account Balance', ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?)`,
+            orderId,
+            uid,
+            offer.category,
+            offer.rangeKey,
+            offer.provider,
+            offer.amount,
+            offer.profit,
+            offer.rewardRate,
+            txId,
+            refCode,
+            String(fresh.short_code || ''),
+            now,
+            now,
+            now
+          );
+
+          db.run(
+            `INSERT INTO pending_reviews (
+              id, user_id, user_short_code, user_email_masked, kind, tx_id, order_id,
+              amount, bonus_amount, reward_rate, method, sender_account, reference,
+              status, admin_note, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'buy_usd', ?, ?, ?, ?, ?, 'Wallet Balance', ?, ?, 'pending', '', ?, ?)`,
+            revId,
+            uid,
+            String(fresh.short_code || ''),
+            maskEmail(String(fresh.email)),
+            txId,
+            orderId,
+            offer.amount,
+            offer.profit,
+            offer.rewardRate,
+            String(fresh.short_code || ''),
+            refCode,
+            now,
+            now
+          );
+
+          const notifTitle =
+            lang === 'en' ? 'Order Successful' : 'অর্ডার সফল হয়েছে';
+          const notifBody =
+            lang === 'en'
+              ? `Your ${offer.amount.toFixed(2)} USDT (${offer.provider}) plan order was placed successfully. ${offer.amount.toFixed(2)} USD was deducted from your account balance (Remaining: ${nextBalance.toFixed(2)} USD).`
+              : `আপনার ${offer.amount.toFixed(2)} USDT (${offer.provider}) প্ল্যান অর্ডার সফলভাবে সম্পন্ন হয়েছে। আপনার অ্যাকাউন্ট ব্যালেন্স থেকে ${offer.amount.toFixed(2)} USD কেটে নেওয়া হয়েছে (অবশিষ্ট: ${nextBalance.toFixed(2)} USD)।`;
+
+          db.run(
+            'INSERT INTO notifications (id, target_user_id, title, body, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            notifId,
+            uid,
+            notifTitle,
+            notifBody,
+            'order',
+            now
+          );
+        });
+
+        const created = db.get<DbRow>('SELECT * FROM orders WHERE id = ?', orderId)!;
+        return json(req.headers, 201, {
+          ok: true,
+          order: mapOrderRow(created),
+          newBalance: nextBalance,
+          notificationId: notifId,
+        });
+      } catch (err) {
+        if (err instanceof Error && err.message === 'INSUFFICIENT_BALANCE') {
+          return json(req.headers, 400, {
+            code: 'INSUFFICIENT_BALANCE',
+            message: 'Insufficient account balance to purchase this plan.',
+          });
+        }
+        return json(req.headers, 500, { code: 'SERVER_ERROR' });
+      }
     }
 
     const orderProofMatch = /^\/api\/orders\/([^/]+)\/proof$/.exec(path);
@@ -2563,6 +2864,90 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       const supportThreads = Array.from(threadMap.values()).sort(
         (a, b) => Number(b.needsReply) - Number(a.needsReply) || b.lastMessageAtMs - a.lastMessageAtMs
       );
+      const transactions = db
+        .all(
+          `SELECT t.*, u.email AS user_email, u.short_code AS user_short_code
+           FROM transactions t
+           LEFT JOIN users u ON u.uid = t.user_id
+           ORDER BY t.created_at DESC LIMIT 250`
+        )
+        .map((r) => ({
+          ...mapTxRow(r),
+          userEmail: String(r.user_email || ''),
+          userShortCode: String(r.user_short_code || ''),
+        }));
+      const orders = db
+        .all(
+          `SELECT o.*, u.email AS user_email, u.short_code AS user_short_code
+           FROM orders o
+           LEFT JOIN users u ON u.uid = o.user_id
+           ORDER BY o.created_at DESC LIMIT 250`
+        )
+        .map((r) => ({
+          ...mapOrderRow(r),
+          userEmail: String(r.user_email || ''),
+          userShortCode: String(r.user_short_code || ''),
+        }));
+      const todayIso = getTodayIsoDate();
+      const todayStartMs = Date.parse(`${todayIso}T00:00:00Z`) || 0;
+      const userTotalsRow = db.get<{
+        total_users: number;
+        verified_users: number;
+        suspended_users: number;
+        total_balance: number;
+      }>(
+        `SELECT
+          COUNT(*) AS total_users,
+          SUM(CASE WHEN email_verified = 1 THEN 1 ELSE 0 END) AS verified_users,
+          SUM(CASE WHEN account_status = 'suspended' THEN 1 ELSE 0 END) AS suspended_users,
+          SUM(balance) AS total_balance
+         FROM users`
+      );
+      const txTotalsRow = db.get<{
+        dep_approved: number;
+        wd_approved: number;
+        ref_paid: number;
+        today_dep: number;
+        today_wd: number;
+      }>(
+        `SELECT
+          SUM(CASE WHEN type = 'deposit' AND status = 'completed' THEN amount ELSE 0 END) AS dep_approved,
+          SUM(CASE WHEN type = 'withdraw' AND status = 'completed' AND method != 'Admin' THEN amount ELSE 0 END) AS wd_approved,
+          SUM(CASE WHEN type = 'bonus' AND status = 'completed' AND method = 'Referral' THEN amount ELSE 0 END) AS ref_paid,
+          SUM(CASE WHEN type = 'deposit' AND status = 'completed' AND updated_at >= ? THEN amount ELSE 0 END) AS today_dep,
+          SUM(CASE WHEN type = 'withdraw' AND status = 'completed' AND method != 'Admin' AND updated_at >= ? THEN amount ELSE 0 END) AS today_wd
+         FROM transactions`,
+        todayStartMs,
+        todayStartMs
+      );
+      const orderTotalsRow = db.get<{
+        orders_vol: number;
+        orders_profit: number;
+        today_orders: number;
+      }>(
+        `SELECT
+          SUM(CASE WHEN status IN ('submitted', 'completed', 'active') THEN amount ELSE 0 END) AS orders_vol,
+          SUM(CASE WHEN status = 'completed' THEN profit ELSE 0 END) AS orders_profit,
+          SUM(CASE WHEN status IN ('submitted', 'completed', 'active') AND created_at >= ? THEN 1 ELSE 0 END) AS today_orders
+         FROM orders`,
+        todayStartMs
+      );
+      const analytics = {
+        totalUsers: Number(userTotalsRow?.total_users || 0),
+        verifiedUsers: Number(userTotalsRow?.verified_users || 0),
+        suspendedUsers: Number(userTotalsRow?.suspended_users || 0),
+        totalUserBalance: roundMoney(Number(userTotalsRow?.total_balance || 0)),
+        totalDepositApproved: roundMoney(Number(txTotalsRow?.dep_approved || 0)),
+        totalWithdrawApproved: roundMoney(Number(txTotalsRow?.wd_approved || 0)),
+        totalOrdersVolume: roundMoney(Number(orderTotalsRow?.orders_vol || 0)),
+        totalOrdersProfit: roundMoney(Number(orderTotalsRow?.orders_profit || 0)),
+        totalReferralPaid: roundMoney(Number(txTotalsRow?.ref_paid || 0)),
+        todayDepositApproved: roundMoney(Number(txTotalsRow?.today_dep || 0)),
+        todayWithdrawApproved: roundMoney(Number(txTotalsRow?.today_wd || 0)),
+        todayOrdersCount: Number(orderTotalsRow?.today_orders || 0),
+        openSupportThreads: supportThreads.filter((th) => th.needsReply).length,
+        pendingReviewsCount: reviews.filter((r) => r.status === 'pending').length,
+      };
       const adminMembers = db
         .all('SELECT uid, email, display_name, admin_added_by, admin_added_at, created_at FROM users WHERE is_admin = 1')
         .map((r) => ({
@@ -2598,6 +2983,9 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         rewards,
         notifications,
         supportThreads,
+        transactions,
+        orders,
+        analytics,
         config,
       });
     }
@@ -2711,6 +3099,16 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
               now,
               targetUid
             );
+          } else if (
+            kind === 'buy_usd' &&
+            (String(review.method || '') === 'Wallet Balance' || String(review.reference || '').startsWith('BAL-'))
+          ) {
+            db.run(
+              'UPDATE users SET balance = ?, updated_at = ? WHERE uid = ?',
+              roundMoney(Number(user.balance || 0) + amount),
+              now,
+              targetUid
+            );
           }
         });
         return json(req.headers, 200, { ok: true });
@@ -2774,6 +3172,41 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       const targetUid = decodeURIComponent(userStatusMatch[1]);
       const status = body.status === 'suspended' ? 'suspended' : 'active';
       db.run('UPDATE users SET account_status = ?, updated_at = ? WHERE uid = ?', status, Date.now(), targetUid);
+      return json(req.headers, 200, { ok: true });
+    }
+
+    const userUpdateMatch = /^\/api\/admin\/users\/([^/]+)\/update$/.exec(path);
+    if (method === 'PATCH' && userUpdateMatch) {
+      const adminAuth = await requireAdmin(req);
+      if ('status' in adminAuth) return adminAuth;
+      const targetUid = decodeURIComponent(userUpdateMatch[1]);
+      const existing = db.get<DbRow>('SELECT uid, display_name, usdt_rate, usdt_bonus_rate FROM users WHERE uid = ?', targetUid);
+      if (!existing) return json(req.headers, 404, { code: 'NOT_FOUND' });
+      const displayName =
+        typeof body.displayName === 'string' && body.displayName.trim().length > 0
+          ? body.displayName.trim().slice(0, 80)
+          : String(existing.display_name || 'Member');
+      const rawRate = body.usdtRate !== undefined ? Number(body.usdtRate) : Number(existing.usdt_rate || 0);
+      const rawBonus =
+        body.usdtBonusRate !== undefined ? Number(body.usdtBonusRate) : Number(existing.usdt_bonus_rate || 0);
+      if (
+        !Number.isFinite(rawRate) ||
+        rawRate < 0 ||
+        rawRate > 10000 ||
+        !Number.isFinite(rawBonus) ||
+        rawBonus < 0 ||
+        rawBonus > 100
+      ) {
+        return json(req.headers, 400, { code: 'INVALID_INPUT' });
+      }
+      db.run(
+        'UPDATE users SET display_name = ?, usdt_rate = ?, usdt_bonus_rate = ?, updated_at = ? WHERE uid = ?',
+        displayName,
+        roundMoney(rawRate),
+        roundMoney(rawBonus),
+        Date.now(),
+        targetUid
+      );
       return json(req.headers, 200, { ok: true });
     }
 
@@ -3096,6 +3529,15 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         now
       );
       return json(req.headers, 201, { ok: true, id, createdAtMs: now });
+    }
+
+    const supportDeleteMatch = /^\/api\/admin\/support\/([^/]+)$/.exec(path);
+    if (method === 'DELETE' && supportDeleteMatch) {
+      const adminAuth = await requireAdmin(req);
+      if ('status' in adminAuth) return adminAuth;
+      const targetUid = decodeURIComponent(supportDeleteMatch[1]).trim();
+      db.run('DELETE FROM support_messages WHERE user_id = ?', targetUid);
+      return json(req.headers, 200, { ok: true });
     }
 
     const memberDeleteMatch = /^\/api\/admin\/members\/([^/]+)$/.exec(path);

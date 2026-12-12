@@ -34,6 +34,7 @@ import {
   adminDeleteNotification,
   adminDeletePackage,
   adminDeleteReward,
+  adminDeleteSupportThread,
   adminGrantAccess,
   adminLoginVault,
   adminLogoutVault,
@@ -46,6 +47,7 @@ import {
   adminSendNotification,
   adminSetUserStatus,
   adminSetupVault,
+  adminUpdateUser,
   adminVerifyUserEmail,
   cancelPendingDeposit,
   cancelPendingWithdraw,
@@ -63,6 +65,7 @@ import {
   loginWithEmail,
   logoutUser,
   openUsdtBuyOrder,
+  purchasePlanWithBalance,
   registerWithEmail,
   removePaymentMethod,
   requestPasswordReset,
@@ -79,8 +82,11 @@ import {
   DEFAULT_PLATFORM_CONFIG,
   formatUsd,
   getTodayIsoDate,
+  type AdminAnalyticsSummary,
   type AdminMemberRecord,
+  type AdminOrderRow,
   type AdminSupportThread,
+  type AdminTransactionRow,
   type AdminVaultRecord,
   type AppNotification,
   type AuthScreenMode,
@@ -179,6 +185,24 @@ function EarningPayApp() {
   const [adminRewards, setAdminRewards] = useState<PlatformReward[]>([]);
   const [adminAllNotifs, setAdminAllNotifs] = useState<AppNotification[]>([]);
   const [adminSupportThreads, setAdminSupportThreads] = useState<AdminSupportThread[]>([]);
+  const [adminTransactions, setAdminTransactions] = useState<AdminTransactionRow[]>([]);
+  const [adminOrders, setAdminOrders] = useState<AdminOrderRow[]>([]);
+  const [adminAnalytics, setAdminAnalytics] = useState<AdminAnalyticsSummary>({
+    totalUsers: 0,
+    verifiedUsers: 0,
+    suspendedUsers: 0,
+    totalUserBalance: 0,
+    totalDepositApproved: 0,
+    totalWithdrawApproved: 0,
+    totalOrdersVolume: 0,
+    totalOrdersProfit: 0,
+    totalReferralPaid: 0,
+    todayDepositApproved: 0,
+    todayWithdrawApproved: 0,
+    todayOrdersCount: 0,
+    openSupportThreads: 0,
+    pendingReviewsCount: 0,
+  });
   const [adminConfig, setAdminConfig] = useState<PlatformConfig>(DEFAULT_PLATFORM_CONFIG);
 
   const [activeTab, setActiveTab] = useState<MainTab>('home');
@@ -252,9 +276,23 @@ function EarningPayApp() {
           maintenanceMode: pub.maintenanceMode,
           maintenanceMessage: pub.maintenanceMessage,
           supportUrl: pub.supportUrl,
+          officialTelegramHandle: pub.officialTelegramHandle ?? prev.officialTelegramHandle,
           welcomeBonus: pub.welcomeBonus,
           dailyCheckInBonus: pub.dailyCheckInBonus,
+          registrationEnabled:
+            pub.registrationEnabled !== undefined
+              ? pub.registrationEnabled
+              : prev.registrationEnabled,
+          defaultLanguage: pub.defaultLanguage ?? prev.defaultLanguage,
         }));
+        try {
+          const savedLang = window.localStorage.getItem('iep_lang');
+          if (!savedLang && (pub.defaultLanguage === 'en' || pub.defaultLanguage === 'bn')) {
+            setLang(pub.defaultLanguage);
+          }
+        } catch {
+          // ignore
+        }
       })
       .catch(() => {});
   }, []);
@@ -364,6 +402,9 @@ function EarningPayApp() {
     setAdminRewards(data.rewards);
     setAdminAllNotifs(data.notifications);
     setAdminSupportThreads(data.supportThreads);
+    setAdminTransactions(data.transactions);
+    setAdminOrders(data.orders);
+    setAdminAnalytics(data.analytics);
     setAdminConfig(data.config);
     setPlatformConfig(data.config);
     setAdminNeedsSetup(false);
@@ -499,7 +540,12 @@ function EarningPayApp() {
   const availableRewardCount = useMemo(() => {
     if (!profile) return 0;
     const today = getTodayIsoDate();
-    let count = profile.dailyCheckInDate !== today && platformConfig.dailyCheckInBonus > 0 ? 1 : 0;
+    let count =
+      platformConfig.dailyCheckInEnabled !== false &&
+      profile.dailyCheckInDate !== today &&
+      platformConfig.dailyCheckInBonus > 0
+        ? 1
+        : 0;
     for (const r of rewards) {
       if (!r.enabled) continue;
       const claim = rewardClaims[r.id];
@@ -556,6 +602,14 @@ function EarningPayApp() {
         return t.insufficientBalance;
       case 'OPEN_ORDER_EXISTS':
         return t.openOrderExistsToast;
+      case 'REGISTRATION_CLOSED':
+        return lang === 'bn'
+          ? 'নতুন একাউন্ট নিবন্ধন বর্তমানে সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+          : 'New account registration is currently closed by administration.';
+      case 'FEATURE_DISABLED':
+        return lang === 'bn'
+          ? 'এই সেবাটি অ্যাডমিন দ্বারা সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+          : 'This feature is temporarily paused by administration.';
       default:
         return t.authErrorGeneric;
     }
@@ -724,12 +778,14 @@ function EarningPayApp() {
   };
 
   const handleSelectOffer = (offer: UsdtOffer) => {
-    if (unpaidOrder) {
-      showToast(t.openOrderExistsToast);
-      setSheet({ type: 'order_payment', order: unpaidOrder });
-      return;
-    }
     setSheet({ type: 'confirm_order', offer });
+  };
+
+  const handlePurchasePlanWithBalance = async (offer: UsdtOffer) => {
+    const result = await purchasePlanWithBalance(offer.id, lang);
+    await loadUserBootstrap();
+    showToast(t.orderSuccessToast);
+    return result;
   };
 
   const handleCreateBuyOrder = async (offer: UsdtOffer, network: BuyNetwork) => {
@@ -852,6 +908,9 @@ function EarningPayApp() {
             rewards={adminRewards}
             notifications={adminAllNotifs}
             supportThreads={adminSupportThreads}
+            transactions={adminTransactions}
+            orders={adminOrders}
+            analytics={adminAnalytics}
             config={adminConfig}
             onCopyText={handleCopyText}
             onResolveReview={async (review, decision, adminNote) => {
@@ -1011,6 +1070,20 @@ function EarningPayApp() {
               });
               showToast(lang === 'bn' ? 'সাপোর্ট উত্তর পাঠানো হয়েছে।' : 'Support reply sent.');
             }}
+            onDeleteSupportThread={async (targetUid) => {
+              await runAdminMutation(async () => {
+                await adminDeleteSupportThread(targetUid);
+                await loadAdminBootstrap();
+              });
+              showToast(lang === 'bn' ? 'সাপোর্ট চ্যাট মুছে ফেলা হয়েছে।' : 'Support thread cleared.');
+            }}
+            onUpdateUserProfile={async (targetUid, input) => {
+              await runAdminMutation(async () => {
+                await adminUpdateUser(targetUid, input);
+                await loadAdminBootstrap();
+              });
+              showToast(lang === 'bn' ? 'ইউজারের তথ্য আপডেট হয়েছে।' : 'User profile updated.');
+            }}
           />
         )}
 
@@ -1089,6 +1162,8 @@ function EarningPayApp() {
           brandName={displayBrand}
           logoText={platformConfig.logoText}
           logoUrl={platformConfig.logoUrl}
+          registrationEnabled={platformConfig.registrationEnabled}
+          welcomeBonus={platformConfig.welcomeBonus}
         />
         <ActionModals
           sheet={sheet}
@@ -1111,6 +1186,7 @@ function EarningPayApp() {
           onSubmitDeposit={async () => {}}
           onCancelPendingTx={async () => {}}
           onSubmitWithdraw={async () => {}}
+          onPurchasePlanWithBalance={async () => ({ ok: false, order: {} as UsdtOrder, newBalance: 0 })}
           onCreateBuyOrder={async () => {}}
           onSubmitOrderProof={async () => {}}
           onCancelUnpaidOrder={async () => {}}
@@ -1378,11 +1454,8 @@ function EarningPayApp() {
                   profile={profile}
                   platformConfig={platformConfig}
                   lang={lang}
-                  unpaidOrder={unpaidOrder}
                   pendingReviewCount={pendingReviewCount}
-                  nowMs={nowMs}
                   onGoBuy={() => setActiveTab('buy')}
-                  onResumeUnpaidOrder={(order) => setSheet({ type: 'order_payment', order })}
                   onOpenRewards={() => setSheet({ type: 'rewards' })}
                   onOpenTeam={() => setSheet({ type: 'team' })}
                   onOpenWallet={() => setActiveTab('wallet')}
@@ -1399,12 +1472,7 @@ function EarningPayApp() {
                   profile={profile}
                   platformConfig={platformConfig}
                   offers={activeOffers}
-                  unpaidOrder={unpaidOrder}
-                  openOrderCount={openOrderCount}
-                  nowMs={nowMs}
                   onSelectOffer={(offer) => guardActiveAccount(() => handleSelectOffer(offer))}
-                  onResumeUnpaidOrder={(order) => setSheet({ type: 'order_payment', order })}
-                  onOpenAllOrders={() => setSheet({ type: 'orders' })}
                   onCopyText={handleCopyText}
                   onSubmitDeposit={async (amount, method, senderAccount, reference) => {
                     await createDepositRequest(amount, method, senderAccount, reference, lang);
@@ -1583,6 +1651,7 @@ function EarningPayApp() {
           await loadUserBootstrap();
           showToast(t.withdrawCreatedToast);
         }}
+        onPurchasePlanWithBalance={handlePurchasePlanWithBalance}
         onCreateBuyOrder={handleCreateBuyOrder}
         onSubmitOrderProof={handleSubmitOrderProof}
         onCancelUnpaidOrder={handleCancelUnpaidOrder}
@@ -1601,7 +1670,10 @@ function EarningPayApp() {
           showToast(t.methodDeletedToast);
         }}
         onSendSupport={async (text) => {
-          await sendSupportMessage(text, t.supportAutoReply);
+          const autoReply =
+            (lang === 'bn' ? platformConfig.supportAutoReplyBn : platformConfig.supportAutoReplyEn) ||
+            t.supportAutoReply;
+          await sendSupportMessage(text, autoReply);
           await loadUserBootstrap();
         }}
         onClaimDaily={async () => {

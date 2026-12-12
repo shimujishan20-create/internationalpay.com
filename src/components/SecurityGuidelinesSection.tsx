@@ -8,18 +8,31 @@ import {
   Send,
   ShieldCheck,
 } from 'lucide-react';
-import type { Language } from '../types';
+import { getTelegramUrl, normalizeTelegramHandle, type Language } from '../types';
 
 interface SecurityGuidelinesSectionProps {
   lang: Language;
   onCopyText: (value: string) => void;
+  brandName?: string;
+  officialTelegramHandle?: string;
+  founderName?: string;
+  founderTitle?: string;
 }
 
-const OFFICIAL_TELEGRAM_HANDLE = '@International_Earning_Pay';
-const OFFICIAL_TELEGRAM_URL = 'https://t.me/International_Earning_Pay';
-
-export function SecurityGuidelinesSection({ lang, onCopyText }: SecurityGuidelinesSectionProps) {
+export function SecurityGuidelinesSection({
+  lang,
+  onCopyText,
+  brandName = 'International Earning Pay',
+  officialTelegramHandle = '@International_Earning_Pay',
+  founderName,
+  founderTitle = 'Founder & CEO',
+}: SecurityGuidelinesSectionProps) {
   const bn = lang === 'bn';
+  const telegramHandle = normalizeTelegramHandle(officialTelegramHandle);
+  const telegramUrl = getTelegramUrl(telegramHandle);
+  const resolvedFounder =
+    founderName?.trim() ||
+    (bn ? 'ক্যাপ্টেন ডিএম মোঃ হাবিবুর রহমান' : 'Captain DM Md. Habibur Rahman');
 
   const sections = bn
     ? [
@@ -55,11 +68,11 @@ export function SecurityGuidelinesSection({ lang, onCopyText }: SecurityGuidelin
           items: [
             {
               heading: 'একমাত্র অফিশিয়াল সাপোর্টে যোগাযোগ করুন:',
-              body: 'আমাদের একমাত্র অফিশিয়াল টেলিগ্রাম সাপোর্ট হলো @International_Earning_Pay। এর বাইরে অন্য কোনো আইডি, গ্রুপ বা ইনবক্সে কেউ আগে থেকে মেসেজ দিয়ে লেনদেন করতে চাইলে তা এড়িয়ে চলুন। (মনে রাখবেন, আমরা কখনোই ইউজারকে আগে থেকে ইনবক্সে মেসেজ দিই না)।',
+              body: `আমাদের একমাত্র অফিশিয়াল টেলিগ্রাম সাপোর্ট হলো ${telegramHandle}। এর বাইরে অন্য কোনো আইডি, গ্রুপ বা ইনবক্সে কেউ আগে থেকে মেসেজ দিয়ে লেনদেন করতে চাইলে তা এড়িয়ে চলুন। (মনে রাখবেন, আমরা কখনোই ইউজারকে আগে থেকে ইনবক্সে মেসেজ দিই না)।`,
             },
             {
               heading: 'ইউজারনেম ভালোভাবে যাচাই করুন:',
-              body: 'প্রতারকরা হুবহু আমাদের লোগো ও নাম ব্যবহার করে ফেক আইডি খুলতে পারে। তাই মেসেজ দেওয়ার আগে বানান ও ইউজারনেম (@International_Earning_Pay) শতভাগ নিশ্চিত হয়ে নিন।',
+              body: `প্রতারকরা হুবহু আমাদের লোগো ও নাম ব্যবহার করে ফেক আইডি খুলতে পারে। তাই মেসেজ দেওয়ার আগে বানান ও ইউজারনেম (${telegramHandle}) শতভাগ নিশ্চিত হয়ে নিন।`,
             },
             {
               heading: 'প্রতিবার নতুন নম্বর নিশ্চিত হোন:',
@@ -129,11 +142,11 @@ export function SecurityGuidelinesSection({ lang, onCopyText }: SecurityGuidelin
           items: [
             {
               heading: 'Contact Only Official Support:',
-              body: 'Our only official Telegram support handle is @International_Earning_Pay. Ignore any other ID, group, or unsolicited DM offering transactions (we never message users first in DMs).',
+              body: `Our only official Telegram support handle is ${telegramHandle}. Ignore any other ID, group, or unsolicited DM offering transactions (we never message users first in DMs).`,
             },
             {
               heading: 'Verify the Username Carefully:',
-              body: 'Scammers may copy our logo and name to create fake accounts. Double-check the exact spelling and username (@International_Earning_Pay) before messaging.',
+              body: `Scammers may copy our logo and name to create fake accounts. Double-check the exact spelling and username (${telegramHandle}) before messaging.`,
             },
             {
               heading: 'Confirm Current Number Before Every Transfer:',
@@ -244,8 +257,8 @@ export function SecurityGuidelinesSection({ lang, onCopyText }: SecurityGuidelin
         </div>
         <p className="text-[#7F1D1D]">
           {bn
-            ? 'উপরোক্ত নির্দেশনাবলি অমান্য করে বা আমাদের অফিশিয়াল সাপোর্ট (@International_Earning_Pay) ব্যতীত অন্য কারও মাধ্যমে লেনদেন করে কোনো ইউজার প্রতারিত হলে International Earning Pay কর্তৃপক্ষ কোনোভাবেই দায়ী থাকবে না।'
-            : 'International Earning Pay will not be liable if any user is scammed after ignoring the guidelines above or transacting with anyone other than our official support (@International_Earning_Pay).'}
+            ? `উপরোক্ত নির্দেশনাবলি অমান্য করে বা আমাদের অফিশিয়াল সাপোর্ট (${telegramHandle}) ব্যতীত অন্য কারও মাধ্যমে লেনদেন করে কোনো ইউজার প্রতারিত হলে ${brandName} কর্তৃপক্ষ কোনোভাবেই দায়ী থাকবে না।`
+            : `${brandName} will not be liable if any user is scammed after ignoring the guidelines above or transacting with anyone other than our official support (${telegramHandle}).`}
         </p>
         <p className="font-semibold text-[#991B1B]">
           {bn
@@ -268,21 +281,21 @@ export function SecurityGuidelinesSection({ lang, onCopyText }: SecurityGuidelin
               {bn ? '👉 Official Telegram Support:' : '👉 Official Telegram Support:'}
             </p>
             <p className="text-xs sm:text-sm font-extrabold text-[#064C3F] truncate">
-              {OFFICIAL_TELEGRAM_HANDLE}
+              {telegramHandle}
             </p>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => onCopyText(OFFICIAL_TELEGRAM_HANDLE)}
+              onClick={() => onCopyText(telegramHandle)}
               className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E3F2EC] hover:bg-[#D3EAE0] px-2.5 text-[11px] font-bold text-[#064C3F] cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5" />
               <span>{bn ? 'কপি' : 'Copy'}</span>
             </button>
             <a
-              href={OFFICIAL_TELEGRAM_URL}
+              href={telegramUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#0B6B53] hover:bg-[#085743] px-3 text-[11px] font-bold text-white"
@@ -296,11 +309,9 @@ export function SecurityGuidelinesSection({ lang, onCopyText }: SecurityGuidelin
 
         <div className="pt-1 text-xs leading-relaxed text-[#2D453E] border-t border-[#D6E8E0]">
           <p className="text-[#546E66]">{bn ? 'ধন্যবাদান্তে ও শুভেচ্ছান্তে,' : 'With thanks and best regards,'}</p>
-          <p className="font-extrabold text-[#064C3F] mt-0.5">
-            {bn ? 'ক্যাপ্টেন ডিএম মোঃ হাবিবুর রহমান' : 'Captain DM Md. Habibur Rahman'}
-          </p>
+          <p className="font-extrabold text-[#064C3F] mt-0.5">{resolvedFounder}</p>
           <p className="text-[11px] font-semibold text-[#415750]">
-            Founder &amp; CEO · International Earning Pay
+            {founderTitle} · {brandName}
           </p>
         </div>
       </div>

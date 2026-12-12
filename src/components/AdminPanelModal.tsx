@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BarChart3,
   Bell,
   Check,
   CheckCircle2,
@@ -11,8 +12,10 @@ import {
   ClipboardCheck,
   Copy,
   CreditCard,
+  Download,
   Eye,
   EyeOff,
+  FileText,
   Gift,
   Home,
   Image as ImageIcon,
@@ -27,10 +30,12 @@ import {
   Palette,
   Pencil,
   Plus,
+  Receipt,
   RotateCcw,
   Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   UserCheck,
   UserPlus,
@@ -48,12 +53,17 @@ import {
   formatUsd,
   isSafeHttpsUrl,
   isSafeImageUrl,
+  normalizeTelegramHandle,
   roundMoney,
   type AccountStatus,
+  type AdminAnalyticsSummary,
   type AdminMemberRecord,
+  type AdminOrderRow,
   type AdminSupportThread,
+  type AdminTransactionRow,
   type AdminVaultRecord,
   type AppNotification,
+  type FaqEntry,
   type HeroSlideAction,
   type HeroSlideConfig,
   type Language,
@@ -73,16 +83,49 @@ import {
 import { MuktaEmblem } from './Illustrations';
 
 type AdminTab =
+  | 'overview'
   | 'reviews'
+  | 'ledger'
   | 'users'
   | 'support'
   | 'packages'
   | 'rewards'
   | 'payments'
   | 'referrals'
+  | 'controls'
+  | 'content'
   | 'branding'
   | 'notifications'
   | 'access';
+
+function escapeCsvCell(raw: unknown): string {
+  let str = String(raw ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function downloadCsvFile(filename: string, headers: string[], rows: unknown[][]): void {
+  const csvLines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ];
+  const blob = new Blob([`\uFEFF${csvLines.join('\r\n')}`], {
+    type: 'text/csv;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 interface AdminPanelModalProps {
   open: boolean;
@@ -101,6 +144,9 @@ interface AdminPanelModalProps {
   rewards: PlatformReward[];
   notifications: AppNotification[];
   supportThreads: AdminSupportThread[];
+  transactions: AdminTransactionRow[];
+  orders: AdminOrderRow[];
+  analytics: AdminAnalyticsSummary;
   config: PlatformConfig;
   onCopyText: (val: string) => void;
   onResolveReview: (
@@ -116,6 +162,10 @@ interface AdminPanelModalProps {
   ) => Promise<void>;
   onSetUserStatus: (uid: string, status: AccountStatus) => Promise<void>;
   onVerifyUserEmail: (uid: string) => Promise<void>;
+  onUpdateUserProfile: (
+    uid: string,
+    input: { displayName?: string; usdtRate?: number; usdtBonusRate?: number }
+  ) => Promise<void>;
   onSavePackage: (pkg: Omit<PlatformPackage, 'updatedAt'>) => Promise<void>;
   onDeletePackage: (pkgId: string) => Promise<void>;
   onSeedDefaultPackages: () => Promise<void>;
@@ -138,6 +188,7 @@ interface AdminPanelModalProps {
   onRevokeAdminAccess: (uid: string) => Promise<void>;
   onChangePrimaryAdminEmail: (newEmail: string, currentPassword: string) => Promise<boolean>;
   onReplySupport: (targetUid: string, text: string) => Promise<void>;
+  onDeleteSupportThread: (targetUid: string) => Promise<void>;
 }
 
 function emptyPackageDraft(nextSort: number): Omit<PlatformPackage, 'updatedAt'> {
@@ -199,18 +250,44 @@ function serializeConfigWithoutTimestamp(cfg: Omit<PlatformConfig, 'updatedAt'>)
     maintenanceMode: cfg.maintenanceMode,
     maintenanceMessage: cfg.maintenanceMessage,
     supportUrl: cfg.supportUrl,
+    officialTelegramHandle: cfg.officialTelegramHandle,
     usdtRate: cfg.usdtRate,
     defaultBonusRate: cfg.defaultBonusRate,
     minDeposit: cfg.minDeposit,
+    maxDeposit: cfg.maxDeposit,
     minWithdraw: cfg.minWithdraw,
+    maxWithdraw: cfg.maxWithdraw,
     orderExpiryMinutes: cfg.orderExpiryMinutes,
     welcomeBonus: cfg.welcomeBonus,
     dailyCheckInBonus: cfg.dailyCheckInBonus,
+    registrationEnabled: cfg.registrationEnabled,
+    depositEnabled: cfg.depositEnabled,
+    withdrawEnabled: cfg.withdrawEnabled,
+    planPurchaseEnabled: cfg.planPurchaseEnabled,
+    dailyCheckInEnabled: cfg.dailyCheckInEnabled,
+    defaultLanguage: cfg.defaultLanguage,
     referralEnabled: cfg.referralEnabled,
     referralOfferText: cfg.referralOfferText,
     referralLevels: cfg.referralLevels,
     heroSlides: cfg.heroSlides,
     paymentMethodsConfig: cfg.paymentMethodsConfig,
+    founderNameBn: cfg.founderNameBn,
+    founderNameEn: cfg.founderNameEn,
+    founderTitle: cfg.founderTitle,
+    policyStatementBn: cfg.policyStatementBn,
+    policyStatementEn: cfg.policyStatementEn,
+    supportWelcomeBn: cfg.supportWelcomeBn,
+    supportWelcomeEn: cfg.supportWelcomeEn,
+    supportAutoReplyBn: cfg.supportAutoReplyBn,
+    supportAutoReplyEn: cfg.supportAutoReplyEn,
+    quickSupportTopicsBn: cfg.quickSupportTopicsBn,
+    quickSupportTopicsEn: cfg.quickSupportTopicsEn,
+    faqItemsBn: cfg.faqItemsBn,
+    faqItemsEn: cfg.faqItemsEn,
+    buyGuideStepsBn: cfg.buyGuideStepsBn,
+    buyGuideStepsEn: cfg.buyGuideStepsEn,
+    withdrawGuideStepsBn: cfg.withdrawGuideStepsBn,
+    withdrawGuideStepsEn: cfg.withdrawGuideStepsEn,
   });
 }
 
@@ -231,12 +308,16 @@ export function AdminPanelModal({
   rewards,
   notifications,
   supportThreads,
+  transactions,
+  orders,
+  analytics,
   config,
   onCopyText,
   onResolveReview,
   onAdjustUserBalance,
   onSetUserStatus,
   onVerifyUserEmail,
+  onUpdateUserProfile,
   onSavePackage,
   onDeletePackage,
   onSeedDefaultPackages,
@@ -250,10 +331,18 @@ export function AdminPanelModal({
   onRevokeAdminAccess,
   onChangePrimaryAdminEmail,
   onReplySupport,
+  onDeleteSupportThread,
 }: AdminPanelModalProps) {
   const bn = lang === 'bn';
-  const [tab, setTab] = useState<AdminTab>('reviews');
+  const [tab, setTab] = useState<AdminTab>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  
+  useEffect(() => {
+    if (open && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setMobileNavOpen(true);
+    }
+  }, [open]);
+
   const [mobileChatView, setMobileChatView] = useState<'list' | 'chat'>('list');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
@@ -264,6 +353,11 @@ export function AdminPanelModal({
   const [reviewFilter, setReviewFilter] = useState<'pending' | 'all'>('pending');
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
+  // Ledger state
+  const [ledgerSubTab, setLedgerSubTab] = useState<'transactions' | 'orders'>('transactions');
+  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [ledgerStatusFilter, setLedgerStatusFilter] = useState<string>('all');
+
   // Users state
   const [userSearch, setUserSearch] = useState('');
   const [userFilter, setUserFilter] = useState<'all' | 'active' | 'suspended'>('all');
@@ -271,6 +365,14 @@ export function AdminPanelModal({
   const [adjustDir, setAdjustDir] = useState<'credit' | 'debit'>('credit');
   const [adjustAmount, setAdjustAmount] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
+  const [editUserUid, setEditUserUid] = useState<string | null>(null);
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserRate, setEditUserRate] = useState('');
+  const [editUserBonusRate, setEditUserBonusRate] = useState('');
+
+  // Content CMS language switcher
+  const [contentLang, setContentLang] = useState<Language>('bn');
+  const [confirmDeleteChatUid, setConfirmDeleteChatUid] = useState<string | null>(null);
 
   // Packages state
   const [pkgCategoryFilter, setPkgCategoryFilter] = useState<'all' | OrderCategory>('all');
@@ -448,6 +550,37 @@ export function AdminPanelModal({
     }
   }, [tab, activeSupportThread?.uid, activeSupportThread?.messages.length]);
 
+  const filteredLedgerTxs = useMemo(() => {
+    const q = ledgerSearch.trim().toLowerCase();
+    return transactions.filter((tx) => {
+      if (ledgerStatusFilter !== 'all' && tx.status !== ledgerStatusFilter) return false;
+      if (!q) return true;
+      return (
+        (tx.userEmail ?? '').toLowerCase().includes(q) ||
+        (tx.userShortCode ?? '').toLowerCase().includes(q) ||
+        tx.method.toLowerCase().includes(q) ||
+        tx.reference.toLowerCase().includes(q) ||
+        tx.title.toLowerCase().includes(q) ||
+        tx.id.toLowerCase().includes(q)
+      );
+    });
+  }, [transactions, ledgerSearch, ledgerStatusFilter]);
+
+  const filteredLedgerOrders = useMemo(() => {
+    const q = ledgerSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (ledgerStatusFilter !== 'all' && o.status !== ledgerStatusFilter) return false;
+      if (!q) return true;
+      return (
+        (o.userEmail ?? '').toLowerCase().includes(q) ||
+        (o.userShortCode ?? '').toLowerCase().includes(q) ||
+        o.provider.toLowerCase().includes(q) ||
+        o.txId.toLowerCase().includes(q) ||
+        o.id.toLowerCase().includes(q)
+      );
+    });
+  }, [orders, ledgerSearch, ledgerStatusFilter]);
+
   if (!open) return null;
 
   const navItems: {
@@ -459,6 +592,13 @@ export function AdminPanelModal({
     badge?: number;
   }[] = [
     {
+      key: 'overview',
+      label: bn ? 'ওভারভিউ ও রিপোর্ট' : 'Overview & Reports',
+      shortLabel: bn ? 'ওভারভিউ' : 'Overview',
+      desc: bn ? 'আয়-ব্যয় পরিসংখ্যান ও CSV এক্সপোর্ট' : 'Financial metrics & CSV exports',
+      icon: BarChart3,
+    },
+    {
       key: 'reviews',
       label: bn ? 'রিভিউ' : 'Reviews',
       shortLabel: bn ? 'রিভিউ' : 'Reviews',
@@ -467,10 +607,18 @@ export function AdminPanelModal({
       badge: pendingReviews.length || undefined,
     },
     {
+      key: 'ledger',
+      label: bn ? 'লেনদেন ও অর্ডার' : 'Transactions & Orders',
+      shortLabel: bn ? 'লেজার' : 'Ledger',
+      desc: bn ? 'সকল লেনদেন ও অর্ডার রেকর্ড' : 'Full ledger of deposits, payouts & orders',
+      icon: Receipt,
+      badge: transactions.length || undefined,
+    },
+    {
       key: 'users',
       label: bn ? 'ইউজার' : 'Users',
       shortLabel: bn ? 'ইউজার' : 'Users',
-      desc: bn ? 'সার্চ, ব্যালেন্স এডিট ও ভেরিফাই' : 'Search users, balances & verification',
+      desc: bn ? 'সার্চ, ব্যালেন্স, রেট ও ভেরিফাই' : 'Search users, rates & verification',
       icon: Users,
       badge: users.length || undefined,
     },
@@ -510,6 +658,20 @@ export function AdminPanelModal({
       shortLabel: bn ? 'রেফার' : 'Referrals',
       desc: bn ? 'লেভেল অনুযায়ী রেফার কমিশন (%)' : 'Multi-level referral commission %',
       icon: Layers,
+    },
+    {
+      key: 'controls',
+      label: bn ? 'ফিচার ও সীমা' : 'Site Controls',
+      shortLabel: bn ? 'কন্ট্রোল' : 'Controls',
+      desc: bn ? 'ফিচার সুইচ, লিমিট ও টেলিগ্রাম' : 'Feature switches, limits & Telegram',
+      icon: SlidersHorizontal,
+    },
+    {
+      key: 'content',
+      label: bn ? 'কনটেন্ট ও FAQ' : 'Content & FAQ',
+      shortLabel: bn ? 'কনটেন্ট' : 'Content',
+      desc: bn ? 'FAQ, গাইড, সাপোর্ট টেক্সট ও নীতি' : 'Edit FAQ, guides, policy & support copy',
+      icon: FileText,
     },
     {
       key: 'branding',
@@ -611,6 +773,24 @@ export function AdminPanelModal({
         ? 'সাপোর্ট লিংক অবশ্যই https:// দিয়ে শুরু হতে হবে।'
         : 'Support link must start with https://.';
     }
+    if (target.minDeposit > target.maxDeposit) {
+      return bn
+        ? 'সর্বনিম্ন ডিপোজিট সর্বোচ্চ ডিপোজিটের চেয়ে বড় হতে পারবে না।'
+        : 'Min deposit cannot exceed max deposit.';
+    }
+    if (target.minWithdraw > target.maxWithdraw) {
+      return bn
+        ? 'সর্বনিম্ন উত্তোলন সর্বোচ্চ উত্তোলনের চেয়ে বড় হতে পারবে না।'
+        : 'Min withdrawal cannot exceed max withdrawal.';
+    }
+    if (
+      target.faqItemsBn.some((item) => !item.q.trim() || !item.a.trim()) ||
+      target.faqItemsEn.some((item) => !item.q.trim() || !item.a.trim())
+    ) {
+      return bn
+        ? 'সব FAQ প্রশ্ন এবং উত্তর পূরণ করুন অথবা খালি আইটেম মুছুন।'
+        : 'Fill in every FAQ question and answer or remove empty rows.';
+    }
     for (let i = 0; i < target.paymentMethodsConfig.length; i++) {
       const ch = target.paymentMethodsConfig[i];
       if (!ch.name.trim()) {
@@ -644,19 +824,51 @@ export function AdminPanelModal({
     nextDraft?: Omit<PlatformConfig, 'updatedAt'>
   ): Promise<boolean> => {
     const rawTarget = nextDraft ?? draft;
+    const minDeposit = Math.max(0.5, roundMoney(Number(rawTarget.minDeposit) || 1));
+    const maxDeposit = Math.max(minDeposit, Math.min(100000, roundMoney(Number(rawTarget.maxDeposit) || 100000)));
+    const minWithdraw = Math.max(0.5, roundMoney(Number(rawTarget.minWithdraw) || 5));
+    const maxWithdraw = Math.max(minWithdraw, Math.min(100000, roundMoney(Number(rawTarget.maxWithdraw) || 100000)));
     const normalizedTarget: Omit<PlatformConfig, 'updatedAt'> = {
       ...rawTarget,
       siteName: rawTarget.siteName.trim(),
       logoText: (rawTarget.logoText.trim() || 'IEP').slice(0, 4).toUpperCase(),
       logoUrl: rawTarget.logoUrl.trim(),
       supportUrl: rawTarget.supportUrl.trim(),
-      minDeposit: Math.max(1, Number(rawTarget.minDeposit) || 1),
-      minWithdraw: Math.max(1, Number(rawTarget.minWithdraw) || 5),
+      officialTelegramHandle: normalizeTelegramHandle(rawTarget.officialTelegramHandle),
+      minDeposit,
+      maxDeposit,
+      minWithdraw,
+      maxWithdraw,
       orderExpiryMinutes: Math.min(120, Math.max(5, Math.round(Number(rawTarget.orderExpiryMinutes) || 15))),
       welcomeBonus: Math.max(0, roundMoney(Number(rawTarget.welcomeBonus) || 0)),
       dailyCheckInBonus: Math.max(0, roundMoney(Number(rawTarget.dailyCheckInBonus) || 0)),
       defaultBonusRate: Math.min(100, Math.max(0, roundMoney(Number(rawTarget.defaultBonusRate) || 0))),
       referralOfferText: (rawTarget.referralOfferText ?? '').trim().slice(0, 120),
+      founderNameBn: (rawTarget.founderNameBn ?? '').trim().slice(0, 120),
+      founderNameEn: (rawTarget.founderNameEn ?? '').trim().slice(0, 120),
+      founderTitle: (rawTarget.founderTitle ?? '').trim().slice(0, 120),
+      policyStatementBn: (rawTarget.policyStatementBn ?? '').trim().slice(0, 1000),
+      policyStatementEn: (rawTarget.policyStatementEn ?? '').trim().slice(0, 1000),
+      supportWelcomeBn: (rawTarget.supportWelcomeBn ?? '').trim().slice(0, 400),
+      supportWelcomeEn: (rawTarget.supportWelcomeEn ?? '').trim().slice(0, 400),
+      supportAutoReplyBn: (rawTarget.supportAutoReplyBn ?? '').trim().slice(0, 400),
+      supportAutoReplyEn: (rawTarget.supportAutoReplyEn ?? '').trim().slice(0, 400),
+      quickSupportTopicsBn: rawTarget.quickSupportTopicsBn.map((s) => s.trim()).filter(Boolean).slice(0, 10),
+      quickSupportTopicsEn: rawTarget.quickSupportTopicsEn.map((s) => s.trim()).filter(Boolean).slice(0, 10),
+      faqItemsBn: rawTarget.faqItemsBn.map((item) => ({
+        id: item.id,
+        q: item.q.trim().slice(0, 240),
+        a: item.a.trim().slice(0, 1000),
+      })),
+      faqItemsEn: rawTarget.faqItemsEn.map((item) => ({
+        id: item.id,
+        q: item.q.trim().slice(0, 240),
+        a: item.a.trim().slice(0, 1000),
+      })),
+      buyGuideStepsBn: rawTarget.buyGuideStepsBn.map((s) => s.trim()).filter(Boolean).slice(0, 12),
+      buyGuideStepsEn: rawTarget.buyGuideStepsEn.map((s) => s.trim()).filter(Boolean).slice(0, 12),
+      withdrawGuideStepsBn: rawTarget.withdrawGuideStepsBn.map((s) => s.trim()).filter(Boolean).slice(0, 12),
+      withdrawGuideStepsEn: rawTarget.withdrawGuideStepsEn.map((s) => s.trim()).filter(Boolean).slice(0, 12),
       paymentMethodsConfig: rawTarget.paymentMethodsConfig.map((m) => ({
         ...m,
         name: m.name.trim(),
@@ -1235,6 +1447,299 @@ export function AdminPanelModal({
               </div>
             </div>
 
+            {/* ================= 0. OVERVIEW & ANALYTICS ================= */}
+            {tab === 'overview' && (
+              <div className="space-y-4">
+                {/* Today Performance Strip */}
+                <section className="rounded-2xl bg-gradient-to-br from-[#064C3F] via-[#0B6B53] to-[#0E836A] text-white p-4 sm:p-5 space-y-4 shadow-md">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-100/80">
+                        {bn ? 'আজকের লাইভ সামারি' : 'Today Live Summary'}
+                      </p>
+                      <h3 className="text-base sm:text-lg font-extrabold text-white">
+                        {draft.siteName}
+                      </h3>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTab('reviews')}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <ClipboardCheck className="h-3.5 w-3.5 text-[#FDE08D]" />
+                        <span>
+                          {bn
+                            ? `রিভিউ (${analytics.pendingReviewsCount})`
+                            : `Reviews (${analytics.pendingReviewsCount})`}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTab('support')}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5 text-[#FDE08D]" />
+                        <span>
+                          {bn
+                            ? `চ্যাট (${analytics.openSupportThreads})`
+                            : `Chats (${analytics.openSupportThreads})`}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="rounded-xl bg-white/12 p-3">
+                      <p className="text-[11px] text-emerald-100/80">
+                        {bn ? 'আজকের জমা' : "Today's Deposits"}
+                      </p>
+                      <p className="mt-0.5 font-display text-lg font-extrabold tabular-nums text-[#FDE08D]">
+                        ${formatUsd(analytics.todayDepositApproved)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-white/12 p-3">
+                      <p className="text-[11px] text-emerald-100/80">
+                        {bn ? 'আজকের উত্তোলন' : "Today's Payouts"}
+                      </p>
+                      <p className="mt-0.5 font-display text-lg font-extrabold tabular-nums text-white">
+                        ${formatUsd(analytics.todayWithdrawApproved)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-white/12 p-3">
+                      <p className="text-[11px] text-emerald-100/80">
+                        {bn ? 'আজকের অর্ডার' : "Today's Orders"}
+                      </p>
+                      <p className="mt-0.5 font-display text-lg font-extrabold tabular-nums text-white">
+                        {analytics.todayOrdersCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-white/12 p-3">
+                      <p className="text-[11px] text-emerald-100/80">
+                        {bn ? 'ভেরিফাইড ইউজার' : 'Verified Users'}
+                      </p>
+                      <p className="mt-0.5 font-display text-lg font-extrabold tabular-nums text-white">
+                        {analytics.verifiedUsers} / {analytics.totalUsers}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                {/* All-time Financial Overview Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="rounded-2xl bg-white border border-[#E3EEE9] p-4 space-y-1">
+                    <p className="text-xs font-semibold text-[#5A6E67]">
+                      {bn ? 'মোট অনুমোদিত জমা' : 'Total Approved Deposits'}
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-[#0B6B53] tabular-nums">
+                      ${formatUsd(analytics.totalDepositApproved)}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white border border-[#E3EEE9] p-4 space-y-1">
+                    <p className="text-xs font-semibold text-[#5A6E67]">
+                      {bn ? 'মোট অনুমোদিত উত্তোলন' : 'Total Approved Payouts'}
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-[#B87409] tabular-nums">
+                      ${formatUsd(analytics.totalWithdrawApproved)}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white border border-[#E3EEE9] p-4 space-y-1">
+                    <p className="text-xs font-semibold text-[#5A6E67]">
+                      {bn ? 'প্ল্যান অর্ডার ভলিউম ও মুনাফা' : 'Orders Volume & Profit'}
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-[#10231D] tabular-nums">
+                      ${formatUsd(analytics.totalOrdersVolume)}
+                    </p>
+                    <p className="text-[11px] font-bold text-[#0F8C6C] tabular-nums">
+                      {bn ? 'মোট মুনাফা:' : 'Profit:'} +${formatUsd(analytics.totalOrdersProfit)}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white border border-[#E3EEE9] p-4 space-y-1">
+                    <p className="text-xs font-semibold text-[#5A6E67]">
+                      {bn ? 'মোট রেফারেল কমিশন পরিশোধ' : 'Referral Commissions Paid'}
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-[#0B6B53] tabular-nums">
+                      ${formatUsd(analytics.totalReferralPaid)}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white border border-[#E3EEE9] p-4 space-y-1">
+                    <p className="text-xs font-semibold text-[#5A6E67]">
+                      {bn ? 'সাসপেন্ডেড অ্যাকাউন্ট' : 'Suspended Accounts'}
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-[#B42318] tabular-nums">
+                      {analytics.suspendedUsers}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white border border-[#E3EEE9] p-4 space-y-2">
+                    <p className="text-xs font-semibold text-[#5A6E67]">
+                      {bn ? 'সিস্টেম স্ট্যাটাস ও দ্রুত সেটিং' : 'System Switches'}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                      <span className={`rounded-lg px-2 py-1 ${draft.registrationEnabled ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-[#FEF2F2] text-[#991B1B]'}`}>
+                        {bn ? 'নিবন্ধন:' : 'Reg:'} {draft.registrationEnabled ? 'ON' : 'OFF'}
+                      </span>
+                      <span className={`rounded-lg px-2 py-1 ${draft.depositEnabled ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-[#FEF2F2] text-[#991B1B]'}`}>
+                        {bn ? 'জমা:' : 'Dep:'} {draft.depositEnabled ? 'ON' : 'OFF'}
+                      </span>
+                      <span className={`rounded-lg px-2 py-1 ${draft.withdrawEnabled ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-[#FEF2F2] text-[#991B1B]'}`}>
+                        {bn ? 'উত্তোলন:' : 'Wd:'} {draft.withdrawEnabled ? 'ON' : 'OFF'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* CSV Reports & Quick Navigation */}
+                <section className="rounded-2xl bg-white border border-[#E3EEE9] p-4 sm:p-5 space-y-3">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-[#10231D]">
+                      {bn ? 'রিপোর্ট ডাউনলোড (CSV এক্সপোর্ট)' : 'Download Reports (CSV Export)'}
+                    </h3>
+                    <p className="text-xs text-[#5A6E67] mt-0.5">
+                      {bn
+                        ? 'হিসাব-নিকাশ ও ব্যাকআপের জন্য ইউজার, লেনদেন এবং অর্ডারের CSV ফাইল নামিয়ে নিন।'
+                        : 'Export users, wallet transactions, and USDT order records as spreadsheet-safe CSV.'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsvFile(
+                          `users-${new Date().toISOString().slice(0, 10)}.csv`,
+                          ['UID', 'ShortCode', 'Email', 'Name', 'Status', 'Verified', 'Balance', 'TotalDeposit', 'TotalWithdraw', 'TotalIncome', 'ReferralCode', 'ReferredBy'],
+                          users.map((u) => [
+                            u.uid,
+                            u.shortCode,
+                            u.email,
+                            u.displayName,
+                            u.accountStatus ?? 'active',
+                            u.emailVerified ? 'yes' : 'no',
+                            u.balance,
+                            u.totalDeposit,
+                            u.totalWithdraw,
+                            u.totalIncome,
+                            u.referralCode,
+                            u.referredBy,
+                          ])
+                        )
+                      }
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#ECF5F1] hover:bg-[#DFECE6] px-4 text-xs font-bold text-[#0B6B53] cursor-pointer"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>{bn ? `ইউজার CSV (${users.length})` : `Users CSV (${users.length})`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsvFile(
+                          `transactions-${new Date().toISOString().slice(0, 10)}.csv`,
+                          ['TxID', 'UserCode', 'UserEmail', 'Type', 'Status', 'AmountUSD', 'BonusUSD', 'Method', 'Sender', 'Reference', 'Title'],
+                          transactions.map((tx) => [
+                            tx.id,
+                            tx.userShortCode ?? '',
+                            tx.userEmail ?? '',
+                            tx.type,
+                            tx.status,
+                            tx.amount,
+                            tx.bonusAmount,
+                            tx.method,
+                            tx.senderAccount ?? '',
+                            tx.reference,
+                            tx.title,
+                          ])
+                        )
+                      }
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#ECF5F1] hover:bg-[#DFECE6] px-4 text-xs font-bold text-[#0B6B53] cursor-pointer"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>{bn ? `লেনদেন CSV (${transactions.length})` : `Transactions CSV (${transactions.length})`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsvFile(
+                          `orders-${new Date().toISOString().slice(0, 10)}.csv`,
+                          ['OrderID', 'UserCode', 'UserEmail', 'Category', 'Provider', 'AmountUSD', 'ProfitUSD', 'RatePercent', 'Status', 'TxID'],
+                          orders.map((o) => [
+                            o.id,
+                            o.userShortCode ?? '',
+                            o.userEmail ?? '',
+                            o.category,
+                            o.provider,
+                            o.amount,
+                            o.profit,
+                            o.rewardRate,
+                            o.status,
+                            o.txId,
+                          ])
+                        )
+                      }
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#ECF5F1] hover:bg-[#DFECE6] px-4 text-xs font-bold text-[#0B6B53] cursor-pointer"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>{bn ? `অর্ডার CSV (${orders.length})` : `Orders CSV (${orders.length})`}</span>
+                    </button>
+                  </div>
+                </section>
+
+                {/* Quick Jump Cards */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setTab('controls')}
+                    className="rounded-2xl bg-white border border-[#E3EEE9] hover:border-[#0B6B53] p-4 text-left space-y-1 cursor-pointer"
+                  >
+                    <SlidersHorizontal className="h-5 w-5 text-[#0B6B53]" />
+                    <p className="text-xs font-extrabold text-[#10231D]">
+                      {bn ? 'ফিচার ও লিমিট' : 'Site Controls'}
+                    </p>
+                    <p className="text-[11px] text-[#5A6E67]">
+                      {bn ? 'জমা/উত্তোলন সুইচ ও সীমা' : 'Switches, limits & Telegram'}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('content')}
+                    className="rounded-2xl bg-white border border-[#E3EEE9] hover:border-[#0B6B53] p-4 text-left space-y-1 cursor-pointer"
+                  >
+                    <FileText className="h-5 w-5 text-[#0B6B53]" />
+                    <p className="text-xs font-extrabold text-[#10231D]">
+                      {bn ? 'কনটেন্ট ও FAQ' : 'Content & FAQ'}
+                    </p>
+                    <p className="text-[11px] text-[#5A6E67]">
+                      {bn ? 'FAQ, গাইড ও নীতিমালা' : 'Edit FAQ, guides & policy'}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('ledger')}
+                    className="rounded-2xl bg-white border border-[#E3EEE9] hover:border-[#0B6B53] p-4 text-left space-y-1 cursor-pointer"
+                  >
+                    <Receipt className="h-5 w-5 text-[#0B6B53]" />
+                    <p className="text-xs font-extrabold text-[#10231D]">
+                      {bn ? 'পূর্ণ লেজার' : 'Full Ledger'}
+                    </p>
+                    <p className="text-[11px] text-[#5A6E67]">
+                      {bn ? 'সব ট্রানজেকশন ও অর্ডার' : 'Browse all history'}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('branding')}
+                    className="rounded-2xl bg-white border border-[#E3EEE9] hover:border-[#0B6B53] p-4 text-left space-y-1 cursor-pointer"
+                  >
+                    <Palette className="h-5 w-5 text-[#0B6B53]" />
+                    <p className="text-xs font-extrabold text-[#10231D]">
+                      {bn ? 'ব্র্যান্ড ও স্লাইডার' : 'Brand & Slider'}
+                    </p>
+                    <p className="text-[11px] text-[#5A6E67]">
+                      {bn ? 'নাম, লোগো ও নোটিশ' : 'Site name, logo & banners'}
+                    </p>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* ================= 1. REVIEWS ================= */}
             {tab === 'reviews' && (
               <div className="space-y-4">
@@ -1417,6 +1922,234 @@ export function AdminPanelModal({
               </div>
             )}
 
+            {/* ================= 1B. TRANSACTIONS & ORDERS LEDGER ================= */}
+            {tab === 'ledger' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { key: 'transactions', label: bn ? `লেনদেন (${transactions.length})` : `Transactions (${transactions.length})` },
+                        { key: 'orders', label: bn ? `অর্ডার (${orders.length})` : `Orders (${orders.length})` },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.key}
+                        type="button"
+                        onClick={() => {
+                          setLedgerSubTab(st.key);
+                          setLedgerStatusFilter('all');
+                        }}
+                        className={`min-h-[40px] rounded-xl px-4 text-xs font-bold cursor-pointer ${
+                          ledgerSubTab === st.key
+                            ? 'bg-[#0B6B53] text-white'
+                            : 'bg-white text-[#415750] border border-[#E3EEE9]'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (ledgerSubTab === 'transactions') {
+                        downloadCsvFile(
+                          `filtered-transactions-${new Date().toISOString().slice(0, 10)}.csv`,
+                          ['TxID', 'UserCode', 'UserEmail', 'Type', 'Status', 'AmountUSD', 'BonusUSD', 'Method', 'Sender', 'Reference'],
+                          filteredLedgerTxs.map((tx) => [
+                            tx.id,
+                            tx.userShortCode ?? '',
+                            tx.userEmail ?? '',
+                            tx.type,
+                            tx.status,
+                            tx.amount,
+                            tx.bonusAmount,
+                            tx.method,
+                            tx.senderAccount ?? '',
+                            tx.reference,
+                          ])
+                        );
+                      } else {
+                        downloadCsvFile(
+                          `filtered-orders-${new Date().toISOString().slice(0, 10)}.csv`,
+                          ['OrderID', 'UserCode', 'UserEmail', 'Category', 'Provider', 'AmountUSD', 'ProfitUSD', 'RatePercent', 'Status', 'TxID'],
+                          filteredLedgerOrders.map((o) => [
+                            o.id,
+                            o.userShortCode ?? '',
+                            o.userEmail ?? '',
+                            o.category,
+                            o.provider,
+                            o.amount,
+                            o.profit,
+                            o.rewardRate,
+                            o.status,
+                            o.txId,
+                          ])
+                        );
+                      }
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#ECF5F1] hover:bg-[#DFECE6] px-3.5 text-xs font-bold text-[#0B6B53] cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{bn ? 'CSV ডাউনলোড' : 'Export CSV'}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <div className="relative flex-1">
+                    <Search className="h-4 w-4 text-[#6B8078] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={ledgerSearch}
+                      onChange={(e) => setLedgerSearch(e.target.value)}
+                      placeholder={
+                        bn
+                          ? 'ইমেইল, ইউজার কোড, TxID বা মাধ্যম খুঁজুন...'
+                          : 'Search email, user code, TxID, or method...'
+                      }
+                      className="w-full min-h-[44px] rounded-xl bg-white border border-[#E3EEE9] pl-10 pr-4 text-sm focus:outline-none focus:border-[#0B6B53]"
+                    />
+                  </div>
+                  <select
+                    value={ledgerStatusFilter}
+                    onChange={(e) => setLedgerStatusFilter(e.target.value)}
+                    className="min-h-[44px] rounded-xl bg-white border border-[#E3EEE9] px-3.5 text-xs font-bold text-[#10231D]"
+                  >
+                    <option value="all">{bn ? 'সব অবস্থা' : 'All Statuses'}</option>
+                    <option value="pending">{bn ? 'অপেক্ষমান (Pending)' : 'Pending'}</option>
+                    <option value="completed">{bn ? 'সম্পন্ন (Completed)' : 'Completed'}</option>
+                    <option value="cancelled">{bn ? 'বাতিল (Cancelled)' : 'Cancelled'}</option>
+                    {ledgerSubTab === 'orders' && (
+                      <>
+                        <option value="awaiting_payment">{bn ? 'পেমেন্ট বাকি' : 'Awaiting Payment'}</option>
+                        <option value="submitted">{bn ? 'প্রমাণ জমা' : 'Submitted'}</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+
+                {ledgerSubTab === 'transactions' ? (
+                  filteredLedgerTxs.length === 0 ? (
+                    <div className="rounded-2xl bg-white p-10 text-center text-sm text-[#5A6E67]">
+                      {bn ? 'কোনো লেনদেন পাওয়া যায়নি।' : 'No matching transactions found.'}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {filteredLedgerTxs.map((tx) => (
+                        <div
+                          key={tx.id}
+                          className="rounded-2xl bg-white border border-[#E3EEE9] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-extrabold text-[#10231D]">{tx.title}</span>
+                              <span
+                                className={`text-[11px] font-bold ${
+                                  tx.status === 'completed'
+                                    ? 'text-[#0B6B53]'
+                                    : tx.status === 'cancelled'
+                                    ? 'text-[#B42318]'
+                                    : 'text-[#B87409]'
+                                }`}
+                              >
+                                • {tx.status}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#5A6E67] break-all">
+                              {tx.userShortCode || tx.userId.slice(-6)} · {tx.userEmail || '—'} · {tx.method}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#748A82]">
+                              <span className="tabular-nums">{formatTimestamp(tx.createdAt, lang)}</span>
+                              {tx.reference && (
+                                <button
+                                  type="button"
+                                  onClick={() => onCopyText(tx.reference)}
+                                  className="inline-flex items-center gap-1 font-mono font-bold text-[#0B6B53] hover:underline cursor-pointer"
+                                >
+                                  <span>{tx.reference}</span>
+                                  <Copy className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-left sm:text-right shrink-0">
+                            <p
+                              className={`font-display text-base font-extrabold tabular-nums ${
+                                tx.type === 'withdraw' ? 'text-[#B87409]' : 'text-[#0B6B53]'
+                              }`}
+                            >
+                              {tx.type === 'withdraw' ? '-' : '+'}${formatUsd(tx.amount)}
+                            </p>
+                            {tx.bonusAmount > 0 && (
+                              <p className="text-[11px] font-bold text-[#0F8C6C] tabular-nums">
+                                +${formatUsd(tx.bonusAmount)} bonus
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : filteredLedgerOrders.length === 0 ? (
+                  <div className="rounded-2xl bg-white p-10 text-center text-sm text-[#5A6E67]">
+                    {bn ? 'কোনো অর্ডার পাওয়া যায়নি।' : 'No matching orders found.'}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {filteredLedgerOrders.map((o) => (
+                      <div
+                        key={o.id}
+                        className="rounded-2xl bg-white border border-[#E3EEE9] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-extrabold text-[#10231D]">
+                              {o.provider} ({o.category === 'usdt_task' ? 'USDT Task' : 'USDT'})
+                            </span>
+                            <span
+                              className={`text-[11px] font-bold ${
+                                o.status === 'completed'
+                                  ? 'text-[#0B6B53]'
+                                  : o.status === 'cancelled'
+                                  ? 'text-[#B42318]'
+                                  : 'text-[#B87409]'
+                              }`}
+                            >
+                              • {o.status}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#5A6E67] break-all">
+                            {o.userShortCode || o.userId.slice(-6)} · {o.userEmail || '—'}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#748A82]">
+                            <span className="tabular-nums">{formatTimestamp(o.createdAt, lang)}</span>
+                            <button
+                              type="button"
+                              onClick={() => onCopyText(o.txId || o.id)}
+                              className="inline-flex items-center gap-1 font-mono font-bold text-[#0B6B53] hover:underline cursor-pointer"
+                            >
+                              <span>{o.txId || o.id.slice(-10)}</span>
+                              <Copy className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="text-left sm:text-right shrink-0">
+                          <p className="font-display text-base font-extrabold text-[#10231D] tabular-nums">
+                            ${formatUsd(o.amount)} USDT
+                          </p>
+                          <p className="text-[11px] font-bold text-[#0F8C6C] tabular-nums">
+                            +${formatUsd(o.profit)} ({formatUsd(o.rewardRate)}%)
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* ================= 2. ALL USERS ================= */}
             {tab === 'users' && (
               <div className="space-y-4">
@@ -1530,6 +2263,7 @@ export function AdminPanelModal({
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    setEditUserUid(null);
                                     setAdjustUid(expanded ? null : u.uid);
                                     setAdjustAmount('');
                                     setAdjustReason('');
@@ -1537,6 +2271,23 @@ export function AdminPanelModal({
                                   className="min-h-[34px] rounded-lg bg-[#ECF5F1] hover:bg-[#DFECE6] px-2.5 text-[11px] font-bold text-[#0B6B53] cursor-pointer"
                                 >
                                   {bn ? 'ব্যালেন্স এডিট' : 'Balance'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAdjustUid(null);
+                                    if (editUserUid === u.uid) {
+                                      setEditUserUid(null);
+                                    } else {
+                                      setEditUserUid(u.uid);
+                                      setEditUserName(u.displayName);
+                                      setEditUserRate(String(u.usdtRate ?? 0));
+                                      setEditUserBonusRate(String(u.usdtBonusRate ?? 0));
+                                    }
+                                  }}
+                                  className="min-h-[34px] rounded-lg bg-[#F3F8F6] hover:bg-[#E4EFEA] px-2.5 text-[11px] font-bold text-[#10231D] cursor-pointer"
+                                >
+                                  {bn ? 'প্রোফাইল / রেট' : 'Profile / Rate'}
                                 </button>
                                 <button
                                   type="button"
@@ -1654,6 +2405,84 @@ export function AdminPanelModal({
                                   className="min-h-[36px] rounded-lg bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-50 px-4 text-xs font-bold text-white cursor-pointer"
                                 >
                                   {bn ? 'আপডেট করুন' : 'Apply'}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {editUserUid === u.uid && (
+                            <div className="rounded-xl bg-[#F5F9F7] p-3.5 space-y-2.5 border border-[#CBE0D7]">
+                              <p className="text-xs font-extrabold text-[#10231D]">
+                                {bn ? 'ইউজারের নাম ও কাস্টম রেট সম্পাদনা' : 'Edit User Name & Custom Rates'}
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div>
+                                  <label className="block text-[10px] font-bold text-[#415750] mb-1">
+                                    {bn ? 'প্রদর্শিত নাম' : 'Display Name'}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    maxLength={80}
+                                    value={editUserName}
+                                    onChange={(e) => setEditUserName(e.target.value)}
+                                    className="w-full min-h-[38px] rounded-lg bg-white px-3 text-xs font-semibold border border-[#DCE7E2]"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-[#415750] mb-1">
+                                    {bn ? 'কাস্টম USDT রেট (BDT)' : 'Custom USDT Rate (BDT)'}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={10000}
+                                    step="0.5"
+                                    value={editUserRate}
+                                    onChange={(e) => setEditUserRate(e.target.value)}
+                                    className="w-full min-h-[38px] rounded-lg bg-white px-3 text-xs font-bold tabular-nums border border-[#DCE7E2]"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-[#415750] mb-1">
+                                    {bn ? 'কাস্টম বোনাস (%)' : 'Custom Bonus (%)'}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step="0.1"
+                                    value={editUserBonusRate}
+                                    onChange={(e) => setEditUserBonusRate(e.target.value)}
+                                    className="w-full min-h-[38px] rounded-lg bg-white px-3 text-xs font-bold tabular-nums border border-[#DCE7E2]"
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditUserUid(null)}
+                                  className="min-h-[36px] rounded-lg px-3 text-xs font-semibold text-[#5A6E67] cursor-pointer"
+                                >
+                                  {bn ? 'বাতিল' : 'Cancel'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `uprof_${u.uid}` || !editUserName.trim()}
+                                  onClick={async () => {
+                                    const ok = await runAction(`uprof_${u.uid}`, () =>
+                                      onUpdateUserProfile(u.uid, {
+                                        displayName: editUserName.trim(),
+                                        usdtRate: Math.max(0, Math.min(10000, Number(editUserRate) || 0)),
+                                        usdtBonusRate: Math.max(0, Math.min(100, Number(editUserBonusRate) || 0)),
+                                      })
+                                    );
+                                    if (ok) {
+                                      setEditUserUid(null);
+                                    }
+                                  }}
+                                  className="min-h-[36px] rounded-lg bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-50 px-4 text-xs font-bold text-white cursor-pointer"
+                                >
+                                  {bn ? 'সংরক্ষণ করুন' : 'Save Profile'}
                                 </button>
                               </div>
                             </div>
@@ -3834,14 +4663,55 @@ export function AdminPanelModal({
                             </p>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onCopyText(activeSupportThread.email)}
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E3F2EC] hover:bg-[#D3EAE0] px-2.5 text-[11px] font-bold text-[#064C3F] shrink-0 cursor-pointer"
-                        >
-                          <Copy className="h-3 w-3" />
-                          <span>{bn ? 'ইমেইল' : 'Email'}</span>
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onCopyText(activeSupportThread.email)}
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E3F2EC] hover:bg-[#D3EAE0] px-2.5 text-[11px] font-bold text-[#064C3F] cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" />
+                            <span>{bn ? 'ইমেইল' : 'Email'}</span>
+                          </button>
+                          {confirmDeleteChatUid === activeSupportThread.uid ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={busyKey === `del_chat_${activeSupportThread.uid}`}
+                                onClick={async () => {
+                                  const uidToDelete = activeSupportThread.uid;
+                                  const ok = await runAction(`del_chat_${uidToDelete}`, () =>
+                                    onDeleteSupportThread(uidToDelete)
+                                  );
+                                  if (ok) {
+                                    setConfirmDeleteChatUid(null);
+                                    setSelectedSupportUid('');
+                                    setMobileChatView('list');
+                                  }
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#B42318] px-2.5 text-[11px] font-bold text-white cursor-pointer"
+                              >
+                                {bn ? 'নিশ্চিত মুছুন' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteChatUid(null)}
+                                className="min-h-[34px] rounded-lg bg-white border border-[#DCE7E2] px-2 text-[11px] font-semibold text-[#5A6E67] cursor-pointer"
+                              >
+                                {bn ? 'না' : 'No'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteChatUid(activeSupportThread.uid)}
+                              aria-label={bn ? 'চ্যাট মুছুন' : 'Clear chat'}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] px-2.5 text-[11px] font-bold text-[#B42318] cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              <span className="hidden sm:inline">{bn ? 'মুছুন' : 'Clear'}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3 bg-[#FCFDFC]">
@@ -4432,6 +5302,635 @@ export function AdminPanelModal({
                 </div>
               </div>
             )}
+
+            {/* ================= 9. SITE CONTROLS & LIMITS ================= */}
+            {tab === 'controls' && (
+              <div className="space-y-5">
+                {/* Feature Switches */}
+                <section className="rounded-2xl bg-white border border-[#E3EEE9] p-4 sm:p-5 space-y-4">
+                  <div>
+                    <h3 className="text-base font-extrabold text-[#10231D]">
+                      {bn ? 'সাইট ফিচার কন্ট্রোল সুইচ' : 'Platform Feature Kill-Switches'}
+                    </h3>
+                    <p className="text-xs text-[#5A6E67] mt-0.5">
+                      {bn
+                        ? 'এক ক্লিকে নিবন্ধন, ডিপোজিট, উত্তোলন, প্ল্যান ক্রয় বা দৈনিক চেক-ইন চালু/বন্ধ করুন।'
+                        : 'Instantly enable or pause registration, deposits, withdrawals, plan purchases, or daily check-in.'}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(
+                      [
+                        {
+                          key: 'registrationEnabled',
+                          title: bn ? 'নতুন ইউজার নিবন্ধন (Registration)' : 'New User Registration',
+                          desc: bn
+                            ? 'বন্ধ করলে নতুন কেউ অ্যাকাউন্ট খুলতে পারবে না।'
+                            : 'Allow visitors to register new accounts.',
+                        },
+                        {
+                          key: 'depositEnabled',
+                          title: bn ? 'ব্যালেন্স জমা (Deposits)' : 'Wallet Deposits',
+                          desc: bn
+                            ? 'বন্ধ করলে ইউজাররা নতুন ডিপোজিট রিকোয়েস্ট পাঠাতে পারবে না।'
+                            : 'Allow users to submit new deposit requests.',
+                        },
+                        {
+                          key: 'withdrawEnabled',
+                          title: bn ? 'উত্তোলন সেবা (Withdrawals)' : 'Wallet Withdrawals',
+                          desc: bn
+                            ? 'বন্ধ করলে উত্তোলন অনুরোধ সাময়িকভাবে স্থগিত থাকবে।'
+                            : 'Allow users to submit withdrawal requests.',
+                        },
+                        {
+                          key: 'planPurchaseEnabled',
+                          title: bn ? 'প্ল্যান / অর্ডার ক্রয় (Buy Plans)' : 'Plan Orders Purchase',
+                          desc: bn
+                            ? 'বন্ধ করলে ব্যালেন্স দিয়ে নতুন প্ল্যান কেনা যাবে না।'
+                            : 'Allow users to buy USDT Task plans from balance.',
+                        },
+                        {
+                          key: 'dailyCheckInEnabled',
+                          title: bn ? 'দৈনিক চেক-ইন বোনাস' : 'Daily Check-In Reward',
+                          desc: bn
+                            ? 'বন্ধ করলে ইউজাররা দৈনিক ফ্রি বোনাস ক্লেইম করতে পারবে না।'
+                            : 'Allow users to claim the daily check-in reward.',
+                        },
+                      ] as const
+                    ).map((item) => {
+                      const active = draft[item.key] !== false;
+                      return (
+                        <div
+                          key={item.key}
+                          className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 ${
+                            active ? 'bg-[#F8FCFA] border-[#D4E7DE]' : 'bg-[#FEF2F2]/60 border-[#FECACA]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-extrabold text-[#10231D]">
+                              {item.title}
+                            </p>
+                            <p className="text-[11px] text-[#5A6E67] mt-0.5 leading-snug">
+                              {item.desc}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={active}
+                            onClick={() =>
+                              setDraft((prev) => ({ ...prev, [item.key]: !active }))
+                            }
+                            className={`min-h-[36px] min-w-[64px] shrink-0 rounded-xl px-3 text-xs font-extrabold cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-[#0B6B53] text-white'
+                                : 'bg-[#E5E7EB] text-[#374151]'
+                            }`}
+                          >
+                            {active ? 'ON' : 'OFF'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Min / Max Limits & Regional Preferences */}
+                <section className="rounded-2xl bg-white border border-[#E3EEE9] p-4 sm:p-5 space-y-4">
+                  <h3 className="text-base font-extrabold text-[#10231D]">
+                    {bn ? 'লেনদেনের সীমা, ভাষা ও টেলিগ্রাম' : 'Limits, Language & Official Telegram'}
+                  </h3>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                        {bn ? 'সর্বনিম্ন জমা (USD)' : 'Min Deposit (USD)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={100000}
+                        step="0.5"
+                        value={draft.minDeposit}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, minDeposit: Number(e.target.value) || 0.5 }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl bg-[#F3F7F5] px-3 text-xs font-bold tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                        {bn ? 'সর্বোচ্চ জমা (USD)' : 'Max Deposit (USD)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100000}
+                        step="1"
+                        value={draft.maxDeposit}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, maxDeposit: Number(e.target.value) || 100000 }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl bg-[#F3F7F5] px-3 text-xs font-bold tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                        {bn ? 'সর্বনিম্ন উত্তোলন (USD)' : 'Min Withdraw (USD)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={100000}
+                        step="0.5"
+                        value={draft.minWithdraw}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, minWithdraw: Number(e.target.value) || 0.5 }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl bg-[#F3F7F5] px-3 text-xs font-bold tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                        {bn ? 'সর্বোচ্চ উত্তোলন (USD)' : 'Max Withdraw (USD)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100000}
+                        step="1"
+                        value={draft.maxWithdraw}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, maxWithdraw: Number(e.target.value) || 100000 }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl bg-[#F3F7F5] px-3 text-xs font-bold tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                        {bn ? 'অফিশিয়াল টেলিগ্রাম হ্যান্ডেল' : 'Official Telegram Handle'}
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={64}
+                        value={draft.officialTelegramHandle}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, officialTelegramHandle: e.target.value }))
+                        }
+                        placeholder="@International_Earning_Pay"
+                        className="w-full min-h-[44px] rounded-xl bg-[#F3F7F5] px-3.5 text-sm font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                        {bn ? 'নতুন ভিজিটরের ডিফল্ট ভাষা' : 'Default Language for New Visitors'}
+                      </label>
+                      <select
+                        value={draft.defaultLanguage}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            defaultLanguage: e.target.value === 'en' ? 'en' : 'bn',
+                          }))
+                        }
+                        className="w-full min-h-[44px] rounded-xl bg-[#F3F7F5] px-3.5 text-sm font-semibold"
+                      >
+                        <option value="bn">বাংলা (Bengali)</option>
+                        <option value="en">English</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busyKey === 'save_config'}
+                    onClick={() => void handleSaveDraft()}
+                    className="inline-flex min-h-[46px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-60 px-6 text-sm font-bold text-white cursor-pointer"
+                  >
+                    {busyKey === 'save_config' && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <span>{bn ? 'কন্ট্রোল ও সীমা সংরক্ষণ করুন' : 'Save Site Controls'}</span>
+                  </button>
+                </section>
+              </div>
+            )}
+
+            {/* ================= 10. CONTENT & FAQ CMS ================= */}
+            {tab === 'content' && (() => {
+              const isEditBn = contentLang === 'bn';
+              const faqKey = isEditBn ? 'faqItemsBn' : 'faqItemsEn';
+              const buyGuideKey = isEditBn ? 'buyGuideStepsBn' : 'buyGuideStepsEn';
+              const withdrawGuideKey = isEditBn ? 'withdrawGuideStepsBn' : 'withdrawGuideStepsEn';
+              const topicsKey = isEditBn ? 'quickSupportTopicsBn' : 'quickSupportTopicsEn';
+
+              const faqList = draft[faqKey];
+              const buySteps = draft[buyGuideKey];
+              const withdrawSteps = draft[withdrawGuideKey];
+              const quickTopics = draft[topicsKey];
+
+              return (
+                <div className="space-y-5">
+                  {/* Language Switcher */}
+                  <div className="rounded-2xl bg-white border border-[#E3EEE9] p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#10231D]">
+                        {bn ? 'ফ্রন্টএন্ড টেক্সট ও কনটেন্ট এডিটর' : 'Frontend Copy & Content CMS'}
+                      </h3>
+                      <p className="text-xs text-[#5A6E67]">
+                        {bn
+                          ? 'বাংলা অথবা ইংরেজি নির্বাচন করে সব টেক্সট, FAQ ও গাইড আপডেট করুন।'
+                          : 'Switch language below to edit Bengali or English copy across user pages.'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { k: 'bn', label: 'বাংলা (BN)' },
+                          { k: 'en', label: 'English (EN)' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.k}
+                          type="button"
+                          onClick={() => setContentLang(opt.k)}
+                          className={`min-h-[38px] rounded-xl px-4 text-xs font-bold cursor-pointer ${
+                            contentLang === opt.k
+                              ? 'bg-[#0B6B53] text-white'
+                              : 'bg-[#F3F8F6] text-[#415750]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Policy & Signature */}
+                  <section className="rounded-2xl bg-white border border-[#E3EEE9] p-4 sm:p-5 space-y-3.5">
+                    <h4 className="text-sm font-extrabold text-[#10231D]">
+                      {bn ? 'স্বচ্ছতা নীতিমালা ও ফাউন্ডার স্বাক্ষর' : 'Transparency Policy & Founder Signature'}
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                          {isEditBn ? 'প্রতিষ্ঠাতার নাম (বাংলা)' : 'Founder Name (English)'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={isEditBn ? draft.founderNameBn : draft.founderNameEn}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              [isEditBn ? 'founderNameBn' : 'founderNameEn']: e.target.value,
+                            }))
+                          }
+                          className="w-full min-h-[42px] rounded-xl bg-[#F3F7F5] px-3.5 text-xs font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                          {bn ? 'পদবী (Title)' : 'Founder Title'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={draft.founderTitle}
+                          onChange={(e) =>
+                            setDraft((p) => ({ ...p, founderTitle: e.target.value }))
+                          }
+                          className="w-full min-h-[42px] rounded-xl bg-[#F3F7F5] px-3.5 text-xs font-semibold"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                        {isEditBn ? 'নীতিমালা বিবরণ (বাংলা)' : 'Policy Statement (English)'}
+                      </label>
+                      <textarea
+                        rows={3}
+                        maxLength={1000}
+                        value={isEditBn ? draft.policyStatementBn : draft.policyStatementEn}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            [isEditBn ? 'policyStatementBn' : 'policyStatementEn']: e.target.value,
+                          }))
+                        }
+                        className="w-full rounded-xl bg-[#F3F7F5] p-3 text-xs leading-relaxed"
+                      />
+                    </div>
+                  </section>
+
+                  {/* Live Support Copy & Quick Topics */}
+                  <section className="rounded-2xl bg-white border border-[#E3EEE9] p-4 sm:p-5 space-y-3.5">
+                    <h4 className="text-sm font-extrabold text-[#10231D]">
+                      {bn ? 'লাইভ সাপোর্ট স্বাগতম ও অটো-রিপ্লাই' : 'Live Support Welcome & Auto-Reply'}
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                          {isEditBn ? 'স্বাগতম মেসেজ (বাংলা)' : 'Welcome Message (English)'}
+                        </label>
+                        <textarea
+                          rows={2}
+                          maxLength={400}
+                          value={isEditBn ? draft.supportWelcomeBn : draft.supportWelcomeEn}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              [isEditBn ? 'supportWelcomeBn' : 'supportWelcomeEn']: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-xl bg-[#F3F7F5] p-3 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                          {isEditBn ? 'অটো-রিপ্লাই মেসেজ (বাংলা)' : 'Auto-Reply Message (English)'}
+                        </label>
+                        <textarea
+                          rows={2}
+                          maxLength={400}
+                          value={isEditBn ? draft.supportAutoReplyBn : draft.supportAutoReplyEn}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              [isEditBn ? 'supportAutoReplyBn' : 'supportAutoReplyEn']: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-xl bg-[#F3F7F5] p-3 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-bold text-[#415750]">
+                          {bn ? 'কুইক সাপোর্ট বাটন টপিক' : 'Quick Support Topic Chips'}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              [topicsKey]: [
+                                ...quickTopics,
+                                isEditBn ? 'নতুন প্রশ্ন' : 'New support topic',
+                              ].slice(0, 10),
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#ECF5F1] px-2.5 py-1 text-[11px] font-bold text-[#0B6B53] cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>{bn ? 'যোগ' : 'Add'}</span>
+                        </button>
+                      </div>
+                      {quickTopics.map((topic, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={topic}
+                            onChange={(e) =>
+                              setDraft((p) => {
+                                const next = [...quickTopics];
+                                next[idx] = e.target.value;
+                                return { ...p, [topicsKey]: next };
+                              })
+                            }
+                            className="flex-1 min-h-[38px] rounded-xl bg-[#F3F7F5] px-3 text-xs font-medium"
+                          />
+                          {quickTopics.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft((p) => ({
+                                  ...p,
+                                  [topicsKey]: quickTopics.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#B42318] cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* FAQ Manager */}
+                  <section className="rounded-2xl bg-white border border-[#E3EEE9] p-4 sm:p-5 space-y-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-extrabold text-[#10231D]">
+                        {bn ? 'সাধারণ প্রশ্ন (FAQ) ম্যানেজার' : 'FAQ Manager'} ({faqList.length})
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft((p) => ({
+                            ...p,
+                            [faqKey]: [
+                              ...faqList,
+                              {
+                                id: createEntityId('faq'),
+                                q: isEditBn ? 'নতুন প্রশ্ন লিখুন' : 'New FAQ Question',
+                                a: isEditBn ? 'এখানে উত্তর লিখুন...' : 'Write answer here...',
+                              } satisfies FaqEntry,
+                            ].slice(0, 20),
+                          }))
+                        }
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#0B6B53] px-3 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>{bn ? 'নতুন FAQ' : 'Add FAQ'}</span>
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {faqList.map((entry, idx) => (
+                        <div key={entry.id || idx} className="rounded-xl bg-[#F5F9F7] border border-[#E3EEE9] p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold text-[#0B6B53]">
+                              FAQ #{idx + 1}
+                            </span>
+                            {faqList.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraft((p) => ({
+                                    ...p,
+                                    [faqKey]: faqList.filter((_, i) => i !== idx),
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B42318] cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>{bn ? 'মুছুন' : 'Delete'}</span>
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={240}
+                            value={entry.q}
+                            onChange={(e) =>
+                              setDraft((p) => {
+                                const next = [...faqList];
+                                next[idx] = { ...next[idx], q: e.target.value };
+                                return { ...p, [faqKey]: next };
+                              })
+                            }
+                            placeholder={bn ? 'প্রশ্ন...' : 'Question...'}
+                            className="w-full min-h-[38px] rounded-lg bg-white px-3 text-xs font-bold border border-[#DCE7E2]"
+                          />
+                          <textarea
+                            rows={2}
+                            maxLength={1000}
+                            value={entry.a}
+                            onChange={(e) =>
+                              setDraft((p) => {
+                                const next = [...faqList];
+                                next[idx] = { ...next[idx], a: e.target.value };
+                                return { ...p, [faqKey]: next };
+                              })
+                            }
+                            placeholder={bn ? 'উত্তর...' : 'Answer...'}
+                            className="w-full rounded-lg bg-white p-2.5 text-xs border border-[#DCE7E2]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* Buy & Withdraw Guides */}
+                  <section className="rounded-2xl bg-white border border-[#E3EEE9] p-4 sm:p-5 space-y-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-extrabold text-[#10231D]">
+                          {bn ? 'প্ল্যান কেনার গাইড ধাপসমূহ' : 'Buy Guide Steps'}
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              [buyGuideKey]: [
+                                ...buySteps,
+                                `${buySteps.length + 1}. ${isEditBn ? 'নতুন ধাপ' : 'New step'}`,
+                              ].slice(0, 12),
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#ECF5F1] px-2.5 py-1 text-[11px] font-bold text-[#0B6B53] cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>{bn ? 'ধাপ যোগ' : 'Add Step'}</span>
+                        </button>
+                      </div>
+                      {buySteps.map((step, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={320}
+                            value={step}
+                            onChange={(e) =>
+                              setDraft((p) => {
+                                const next = [...buySteps];
+                                next[idx] = e.target.value;
+                                return { ...p, [buyGuideKey]: next };
+                              })
+                            }
+                            className="flex-1 min-h-[38px] rounded-xl bg-[#F3F7F5] px-3 text-xs"
+                          />
+                          {buySteps.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft((p) => ({
+                                  ...p,
+                                  [buyGuideKey]: buySteps.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#B42318] cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-2 border-t border-[#EEF4F1] pt-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-extrabold text-[#10231D]">
+                          {bn ? 'উত্তোলন গাইড ধাপসমূহ' : 'Withdraw Guide Steps'}
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              [withdrawGuideKey]: [
+                                ...withdrawSteps,
+                                `${withdrawSteps.length + 1}. ${isEditBn ? 'নতুন ধাপ' : 'New step'}`,
+                              ].slice(0, 12),
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#ECF5F1] px-2.5 py-1 text-[11px] font-bold text-[#0B6B53] cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>{bn ? 'ধাপ যোগ' : 'Add Step'}</span>
+                        </button>
+                      </div>
+                      {withdrawSteps.map((step, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={320}
+                            value={step}
+                            onChange={(e) =>
+                              setDraft((p) => {
+                                const next = [...withdrawSteps];
+                                next[idx] = e.target.value;
+                                return { ...p, [withdrawGuideKey]: next };
+                              })
+                            }
+                            className="flex-1 min-h-[38px] rounded-xl bg-[#F3F7F5] px-3 text-xs"
+                          />
+                          {withdrawSteps.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft((p) => ({
+                                  ...p,
+                                  [withdrawGuideKey]: withdrawSteps.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#B42318] cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={busyKey === 'save_config'}
+                      onClick={() => void handleSaveDraft()}
+                      className="inline-flex min-h-[46px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-60 px-6 text-sm font-bold text-white cursor-pointer"
+                    >
+                      {busyKey === 'save_config' && <Loader2 className="h-4 w-4 animate-spin" />}
+                      <span>{bn ? 'সব কনটেন্ট সংরক্ষণ করুন' : 'Save Content Changes'}</span>
+                    </button>
+                  </section>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -4488,10 +5987,10 @@ export function AdminPanelModal({
           <div className="grid grid-cols-5 h-14 max-w-lg mx-auto">
             {(
               [
+                { key: 'overview', icon: BarChart3, label: bn ? 'ওভারভিউ' : 'Home' },
                 { key: 'reviews', icon: ClipboardCheck, label: bn ? 'রিভিউ' : 'Reviews', badge: pendingReviews.length || undefined },
                 { key: 'users', icon: Users, label: bn ? 'ইউজার' : 'Users' },
                 { key: 'support', icon: MessageSquare, label: bn ? 'চ্যাট' : 'Chat', badge: waitingSupportCount || undefined },
-                { key: 'payments', icon: CreditCard, label: bn ? 'পেমেন্ট' : 'Payments' },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -4526,7 +6025,7 @@ export function AdminPanelModal({
               type="button"
               onClick={() => setMobileNavOpen(true)}
               className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
-                mobileNavOpen || !['reviews', 'users', 'support', 'payments'].includes(tab)
+                mobileNavOpen || !['overview', 'reviews', 'users', 'support'].includes(tab)
                   ? 'text-[#0B6B53]'
                   : 'text-[#5A6E67]'
               }`}

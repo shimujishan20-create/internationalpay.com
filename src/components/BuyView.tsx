@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, ClipboardList, Clock, Copy } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ORDER_RANGES, USDT_OFFERS } from '../data/catalog';
 import { getT } from '../i18n';
@@ -7,7 +7,6 @@ import { ApiError } from '../services/apiClient';
 import {
   DEFAULT_PAYMENT_METHODS_CONFIG,
   DEFAULT_PLATFORM_CONFIG,
-  formatCountdown,
   formatUsd,
   roundMoney,
   VALIDATION_LIMITS,
@@ -27,12 +26,7 @@ interface BuyViewProps {
   profile: UserProfile;
   platformConfig: PlatformConfig;
   offers: UsdtOffer[];
-  unpaidOrder: UsdtOrder | null;
-  openOrderCount: number;
-  nowMs: number;
   onSelectOffer: (offer: UsdtOffer) => void;
-  onResumeUnpaidOrder: (order: UsdtOrder) => void;
-  onOpenAllOrders: () => void;
   onCopyText: (value: string) => void;
   onSubmitDeposit: (
     amount: number,
@@ -57,12 +51,7 @@ export function BuyView({
   profile,
   platformConfig,
   offers,
-  unpaidOrder,
-  openOrderCount,
-  nowMs,
   onSelectOffer,
-  onResumeUnpaidOrder,
-  onOpenAllOrders,
   onCopyText,
   onSubmitDeposit,
   onShowToast,
@@ -152,9 +141,19 @@ export function BuyView({
         ]
       : basePresets;
 
-  const remainingMs = unpaidOrder?.expiresAt ? unpaidOrder.expiresAt.toMillis() - nowMs : 0;
+  const maxDep = Math.max(channelMin, Math.min(VALIDATION_LIMITS.maxAmount, platformConfig.maxDeposit || VALIDATION_LIMITS.maxAmount));
+  const planPurchasesOpen = platformConfig.planPurchaseEnabled !== false;
+  const depositsOpen = platformConfig.depositEnabled !== false;
 
   const handleRechargeSubmit = async () => {
+    if (!depositsOpen) {
+      const msg = bn
+        ? 'ডিপোজিট সেবা সাময়িকভাবে বন্ধ রাখা হয়েছে।'
+        : 'Deposits are temporarily paused by administration.';
+      setDepErr(msg);
+      onShowToast?.(msg);
+      return;
+    }
     if (profile.accountStatus === 'suspended') {
       const msg = bn
         ? 'আপনার একাউন্ট সাময়িকভাবে স্থগিত করা হয়েছে।'
@@ -164,8 +163,12 @@ export function BuyView({
       return;
     }
     const num = Number(depAmount);
-    if (!Number.isFinite(num) || num < channelMin || num > VALIDATION_LIMITS.maxAmount) {
-      setDepErr(`${t.invalidAmountMin} ${formatUsd(channelMin)} USD`);
+    if (!Number.isFinite(num) || num < channelMin || num > maxDep) {
+      setDepErr(
+        bn
+          ? `পরিমাণ ${formatUsd(channelMin)} থেকে ${formatUsd(maxDep)} USD এর মধ্যে হতে হবে।`
+          : `Amount must be between ${formatUsd(channelMin)} and ${formatUsd(maxDep)} USD.`
+      );
       return;
     }
     if (depSender.trim().length < VALIDATION_LIMITS.senderAccountMin) {
@@ -192,6 +195,12 @@ export function BuyView({
               ? 'আপনার একাউন্ট সাময়িকভাবে স্থগিত করা হয়েছে।'
               : 'Your account is temporarily suspended.'
           );
+        } else if (err.code === 'FEATURE_DISABLED') {
+          setDepErr(
+            bn
+              ? 'এই সেবাটি অ্যাডমিন দ্বারা সাময়িকভাবে বন্ধ আছে।'
+              : 'This feature is temporarily paused by administrator.'
+          );
         } else if (err.code === 'INVALID_AMOUNT') {
           setDepErr(`${t.invalidAmountMin} ${formatUsd(channelMin)} USD`);
         } else if (err.code === 'TOO_MANY_REQUESTS') {
@@ -217,27 +226,11 @@ export function BuyView({
     <div className="space-y-4">
       {/* Top Frosted Emerald Panel */}
       <section className="iep-mint-tray rounded-[24px] p-4 sm:p-5 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-[17px] sm:text-xl font-extrabold text-[#0B221D]">
-              {t.buyHeaderTitle}
-            </h2>
-            <p className="mt-0.5 text-xs sm:text-sm text-[#4B645C]">{t.buyHeaderSub}</p>
-          </div>
-
-          <motion.button
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.96 }}
-            type="button"
-            onClick={onOpenAllOrders}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/95 px-3.5 py-2 text-xs font-bold text-[#0B221D] hover:bg-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ClipboardList className="h-4 w-4 text-[#064C3F]" />
-            <span>
-              {t.allOrders}
-              {openOrderCount > 0 ? ` (${openOrderCount})` : ''}
-            </span>
-          </motion.button>
+        <div>
+          <h2 className="text-[17px] sm:text-xl font-extrabold text-[#0B221D]">
+            {t.buyHeaderTitle}
+          </h2>
+          <p className="mt-0.5 text-xs sm:text-sm text-[#4B645C]">{t.buyHeaderSub}</p>
         </div>
 
         {/* 2-tab animated sliding switcher: USDT Task | USDT */}
@@ -272,49 +265,18 @@ export function BuyView({
         </div>
       </section>
 
-      {/* Active Unpaid Order Resume Strip */}
-      {unpaidOrder && category === 'usdt_task' && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#FFF6DF]/95 border border-[#F0D38A] px-4 py-3 shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Clock className="h-4 w-4 shrink-0 text-[#A36204]" />
-            <p className="text-xs sm:text-sm font-bold text-[#523302] truncate tabular-nums">
-              {formatUsd(unpaidOrder.amount)} USDT · {t.timeRemaining} {formatCountdown(remainingMs)}
-            </p>
-          </div>
-          <motion.button
-            whileTap={{ scale: 0.96 }}
-            type="button"
-            onClick={() => onResumeUnpaidOrder(unpaidOrder)}
-            className="min-h-[36px] rounded-xl bg-[#064C3F] px-3.5 text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {t.resumePayment}
-          </motion.button>
-        </div>
-      )}
-
       {/* TAB 1: USDT TASK OFFER CARDS */}
       {category === 'usdt_task' && (
         <div className="space-y-3.5">
           {/* Range Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setSelectedRange('all')}
-              className={`min-h-[38px] px-4 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                selectedRange === 'all'
-                  ? 'bg-[#064C3F] text-white shadow-xs'
-                  : 'bg-white/90 text-[#233E36] hover:bg-white border border-[#DCEAE4]'
-              }`}
-            >
-              {bn ? 'সকল রেঞ্জ' : 'All Ranges'}
-            </button>
             {ORDER_RANGES.map((r) => {
               const active = selectedRange === r.key;
               return (
                 <button
                   key={r.key}
                   type="button"
-                  onClick={() => setSelectedRange(r.key)}
+                  onClick={() => setSelectedRange((prev) => (prev === r.key ? 'all' : r.key))}
                   className={`min-h-[38px] px-4 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-[#064C3F] text-white shadow-xs'
@@ -326,6 +288,17 @@ export function BuyView({
               );
             })}
           </div>
+
+          {!planPurchasesOpen && (
+            <div className="flex items-center gap-2 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 text-xs font-bold text-[#92400E]">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>
+                {bn
+                  ? 'নতুন প্ল্যান অর্ডার নেওয়া সাময়িকভাবে বন্ধ আছে।'
+                  : 'Plan purchases are temporarily paused by administration.'}
+              </span>
+            </div>
+          )}
 
           {taskOffers.length === 0 ? (
             <div className="iep-glass-card rounded-[24px] p-10 text-center text-sm text-[#4B645C]">
@@ -344,21 +317,14 @@ export function BuyView({
                 whileHover={{ y: -3 }}
                 className="iep-glass-card rounded-[22px] p-4 sm:p-5 flex flex-col justify-between gap-4 transition-shadow hover:shadow-[0_16px_34px_-18px_rgba(4,46,38,0.34)]"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <ExchangeBadge provider={offer.provider} />
-                    <div className="min-w-0">
-                      <h3 className="font-display text-lg font-extrabold text-[#0B221D] tabular-nums">
-                        {formatUsd(offer.amount)} USDT
-                      </h3>
-                      <p className="text-xs text-[#546E66] truncate">{offer.verifiedMerchant}</p>
-                    </div>
+                <div className="flex items-center gap-3 min-w-0">
+                  <ExchangeBadge provider={offer.provider} />
+                  <div className="min-w-0">
+                    <h3 className="font-display text-lg font-extrabold text-[#0B221D] tabular-nums">
+                      {formatUsd(offer.amount)} USDT
+                    </h3>
+                    <p className="text-xs text-[#546E66] truncate">{offer.verifiedMerchant}</p>
                   </div>
-                  <span className="text-xs font-medium text-[#4B645C] tabular-nums whitespace-nowrap shrink-0">
-                    {configuredRate > 0
-                      ? `≈ ${Math.round(offer.amount * configuredRate).toLocaleString()} BDT`
-                      : `${offer.settlementMins} ${t.minutes}`}
-                  </span>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4EFEA] pt-3.5">
@@ -379,11 +345,12 @@ export function BuyView({
                   </div>
 
                   <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.96 }}
+                    whileHover={planPurchasesOpen ? { scale: 1.02 } : undefined}
+                    whileTap={planPurchasesOpen ? { scale: 0.96 } : undefined}
                     type="button"
+                    disabled={!planPurchasesOpen}
                     onClick={() => onSelectOffer(offer)}
-                    className="min-h-[44px] rounded-xl bg-gradient-to-r from-[#064C3F] to-[#0D7D65] hover:from-[#043B31] hover:to-[#0A6A55] px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-[0_8px_18px_-10px_rgba(6,76,63,0.65)] transition-all whitespace-nowrap shrink-0 ml-auto cursor-pointer"
+                    className="min-h-[44px] rounded-xl bg-gradient-to-r from-[#064C3F] to-[#0D7D65] hover:from-[#043B31] hover:to-[#0A6A55] disabled:opacity-55 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-[0_8px_18px_-10px_rgba(6,76,63,0.65)] transition-all whitespace-nowrap shrink-0 ml-auto cursor-pointer"
                   >
                     {t.takeBuyOrder}
                   </motion.button>
@@ -403,6 +370,17 @@ export function BuyView({
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           className="iep-glass-card rounded-[24px] p-4 sm:p-5 space-y-4"
         >
+          {!depositsOpen && (
+            <div className="flex items-center gap-2 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 text-xs font-bold text-[#92400E]">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>
+                {bn
+                  ? 'ডিপোজিট সেবা সাময়িকভাবে বন্ধ রাখা হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।'
+                  : 'Deposits are temporarily paused by administration. Please check back soon.'}
+              </span>
+            </div>
+          )}
+
           {/* Network / Channel Selection Grid */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -497,7 +475,7 @@ export function BuyView({
                 {t.enterCustomAmountTitle}
               </label>
               <span className="text-[11px] font-semibold text-[#5A6E67] tabular-nums">
-                {t.limitLabel} {formatUsd(channelMin)} – {VALIDATION_LIMITS.maxAmount} USD
+                {t.limitLabel} {formatUsd(channelMin)} – {formatUsd(maxDep)} USD
               </span>
             </div>
             <div className="flex items-center gap-3 rounded-xl border border-[#DCEEE6] bg-white px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-[#0B6B53]/30">
@@ -508,7 +486,7 @@ export function BuyView({
                 id="buy-usdt-dep-amount"
                 type="number"
                 min={channelMin}
-                max={VALIDATION_LIMITS.maxAmount}
+                max={maxDep}
                 step="0.5"
                 value={depAmount}
                 onChange={(e) => {
@@ -642,7 +620,7 @@ export function BuyView({
 
           <button
             type="button"
-            disabled={depBusy}
+            disabled={depBusy || !depositsOpen}
             onClick={() => void handleRechargeSubmit()}
             className="w-full min-h-[50px] rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
           >

@@ -9,18 +9,38 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import type { Language } from '../types';
+import { getTelegramUrl, normalizeTelegramHandle, type Language } from '../types';
 
 interface TransparencyPolicySectionProps {
   lang: Language;
   onCopyText: (value: string) => void;
+  brandName?: string;
+  officialTelegramHandle?: string;
+  founderName?: string;
+  founderTitle?: string;
+  policyStatement?: string;
 }
 
-const OFFICIAL_TELEGRAM_HANDLE = '@International_Earning_Pay';
-const OFFICIAL_TELEGRAM_URL = 'https://t.me/International_Earning_Pay';
-
-export function TransparencyPolicySection({ lang, onCopyText }: TransparencyPolicySectionProps) {
+export function TransparencyPolicySection({
+  lang,
+  onCopyText,
+  brandName = 'International Earning Pay',
+  officialTelegramHandle = '@International_Earning_Pay',
+  founderName,
+  founderTitle = 'Founder & CEO',
+  policyStatement,
+}: TransparencyPolicySectionProps) {
   const bn = lang === 'bn';
+  const telegramHandle = normalizeTelegramHandle(officialTelegramHandle);
+  const telegramUrl = getTelegramUrl(telegramHandle);
+  const resolvedFounder =
+    founderName?.trim() ||
+    (bn ? 'ক্যাপ্টেন ডিএম মোঃ হাবিবুর রহমান' : 'Captain DM Md. Habibur Rahman');
+  const resolvedStatement =
+    policyStatement?.trim() ||
+    (bn
+      ? 'International Earning Pay সর্বদা শতভাগ সততা ও স্বচ্ছতার সাথে প্রতিটি লেনদেন সম্পন্ন করে। আমাদের প্রতিষ্ঠানটি আন্তর্জাতিকভাবে বাইনান্স (Binance) কর্তৃপক্ষ এবং বাংলাদেশের বিকাশ (bKash), নগদ (Nagad), রকেট (Rocket) ও ব্যাংক ট্রান্সফার ব্যবস্থার প্রচলিত নিয়মকানুন ও নির্দেশনা যথাযথভাবে অনুসরণ করে পরিচালিত হয়। তাই আপনারা কোনো ধরনের দুশ্চিন্তা ছাড়াই সম্পূর্ণ নিরাপদে আপনাদের লেনদেন সম্পন্ন করতে পারবেন।'
+      : 'International Earning Pay always completes every transaction with 100% honesty and transparency. Our organization operates in strict compliance with international Binance standards as well as the established rules and guidelines of Bangladesh’s bKash, Nagad, Rocket, and bank transfer systems—so you can transact safely with complete peace of mind.');
 
   const highlights = bn
     ? [
@@ -84,9 +104,7 @@ export function TransparencyPolicySection({ lang, onCopyText }: TransparencyPoli
         </div>
 
         <p className="text-xs sm:text-[13px] leading-relaxed text-emerald-50/95">
-          {bn
-            ? 'International Earning Pay সর্বদা শতভাগ সততা ও স্বচ্ছতার সাথে প্রতিটি লেনদেন সম্পন্ন করে। আমাদের প্রতিষ্ঠানটি আন্তর্জাতিকভাবে বাইনান্স (Binance) কর্তৃপক্ষ এবং বাংলাদেশের বিকাশ (bKash), নগদ (Nagad), রকেট (Rocket) ও ব্যাংক ট্রান্সফার ব্যবস্থার প্রচলিত নিয়মকানুন ও নির্দেশনা যথাযথভাবে অনুসরণ করে পরিচালিত হয়। তাই আপনারা কোনো ধরনের দুশ্চিন্তা ছাড়াই সম্পূর্ণ নিরাপদে আপনাদের লেনদেন সম্পন্ন করতে পারবেন।'
-            : 'International Earning Pay always completes every transaction with 100% honesty and transparency. Our organization operates in strict compliance with international Binance standards as well as the established rules and guidelines of Bangladesh’s bKash, Nagad, Rocket, and bank transfer systems—so you can transact safely with complete peace of mind.'}
+          {resolvedStatement}
         </p>
       </div>
 
@@ -133,21 +151,21 @@ export function TransparencyPolicySection({ lang, onCopyText }: TransparencyPoli
           <div className="min-w-0">
             <p className="text-[11px] font-semibold text-[#546E66]">👉 Telegram Support:</p>
             <p className="text-xs sm:text-sm font-extrabold text-[#064C3F] truncate">
-              {OFFICIAL_TELEGRAM_HANDLE}
+              {telegramHandle}
             </p>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => onCopyText(OFFICIAL_TELEGRAM_HANDLE)}
+              onClick={() => onCopyText(telegramHandle)}
               className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E3F2EC] hover:bg-[#D3EAE0] px-2.5 text-[11px] font-bold text-[#064C3F] cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5" />
               <span>{bn ? 'কপি' : 'Copy'}</span>
             </button>
             <a
-              href={OFFICIAL_TELEGRAM_URL}
+              href={telegramUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#0B6B53] hover:bg-[#085743] px-3 text-[11px] font-bold text-white"
@@ -162,18 +180,16 @@ export function TransparencyPolicySection({ lang, onCopyText }: TransparencyPoli
         <p className="text-xs leading-relaxed text-[#2D453E]">
           {bn
             ? 'আমাদের সাথে থাকার জন্য এবং আমাদের ওপর আস্থা রাখার জন্য আপনাদের সকলকে আবারও আন্তরিক ধন্যবাদ ও অভিনন্দন। আপনাদের সফলতা ও সমৃদ্ধি কামনা করছি।'
-            : 'Thank you again for staying with us and placing your trust in International Earning Pay. We wish you continued success and prosperity.'}
+            : `Thank you again for staying with us and placing your trust in ${brandName}. We wish you continued success and prosperity.`}
         </p>
 
         <div className="pt-2 text-xs leading-relaxed text-[#2D453E] border-t border-[#D6E8E0]">
           <p className="text-[#546E66]">
             {bn ? 'ধন্যবাদান্তে ও শুভেচ্ছান্তে,' : 'With thanks and best regards,'}
           </p>
-          <p className="font-extrabold text-[#064C3F] mt-0.5">
-            {bn ? 'ক্যাপ্টেন ডিএম মোঃ হাবিবুর রহমান' : 'Captain DM Md. Habibur Rahman'}
-          </p>
-          <p className="text-[11px] font-semibold text-[#415750]">Founder &amp; CEO</p>
-          <p className="text-[11px] font-bold text-[#0B6B53]">International Earning Pay Team</p>
+          <p className="font-extrabold text-[#064C3F] mt-0.5">{resolvedFounder}</p>
+          <p className="text-[11px] font-semibold text-[#415750]">{founderTitle}</p>
+          <p className="text-[11px] font-bold text-[#0B6B53]">{brandName} Team</p>
         </div>
       </div>
     </div>

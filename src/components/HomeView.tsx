@@ -3,7 +3,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ChevronRight,
-  Clock,
   CreditCard,
   Megaphone,
   ShieldCheck,
@@ -12,14 +11,12 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { getT } from '../i18n';
 import {
-  formatCountdown,
   formatUsd,
   getTodayIsoDate,
   isSafeImageUrl,
   type HeroSlideAction,
   type Language,
   type PlatformConfig,
-  type UsdtOrder,
   type UserProfile,
 } from '../types';
 import { HeroPattern2D } from './AmbientBackdrop2D';
@@ -29,11 +26,8 @@ interface HomeViewProps {
   profile: UserProfile;
   platformConfig: PlatformConfig;
   lang: Language;
-  unpaidOrder: UsdtOrder | null;
   pendingReviewCount: number;
-  nowMs: number;
   onGoBuy: () => void;
-  onResumeUnpaidOrder: (order: UsdtOrder) => void;
   onOpenRewards: () => void;
   onOpenTeam: () => void;
   onOpenWallet: () => void;
@@ -52,11 +46,8 @@ export function HomeView({
   profile,
   platformConfig,
   lang,
-  unpaidOrder,
   pendingReviewCount,
-  nowMs,
   onGoBuy,
-  onResumeUnpaidOrder,
   onOpenRewards,
   onOpenTeam,
   onOpenWallet,
@@ -144,7 +135,6 @@ export function HomeView({
   }, [banners.length]);
 
   const currentBanner = banners[safeIndex];
-  const remainingMs = unpaidOrder?.expiresAt ? unpaidOrder.expiresAt.toMillis() - nowMs : 0;
   const brandName = platformConfig.siteName || t.brand;
 
   return (
@@ -251,37 +241,8 @@ export function HomeView({
           )}
         </motion.section>
 
-        {/* Live Unpaid Buy Order Alert */}
-        {unpaidOrder && (
-          <motion.button
-            {...sectionReveal(0.06)}
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.99 }}
-            type="button"
-            onClick={() => onResumeUnpaidOrder(unpaidOrder)}
-            className="w-full flex items-center justify-between gap-3 rounded-2xl bg-[#FFF6DF]/95 backdrop-blur-md border border-[#F0D38A] px-4 py-3.5 text-left hover:bg-[#FEEEC8] transition-colors cursor-pointer shadow-xs"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E59A1A]/18 text-[#A36204]">
-                <Clock className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-[#523302] truncate">
-                  {t.unpaidOrderBanner}
-                </p>
-                <p className="text-xs text-[#7D4F06] tabular-nums">
-                  {formatUsd(unpaidOrder.amount)} USDT · {formatCountdown(remainingMs)}
-                </p>
-              </div>
-            </div>
-            <span className="inline-flex min-h-[36px] items-center rounded-xl bg-[#064C3F] px-3.5 text-xs font-bold text-white whitespace-nowrap shrink-0">
-              {t.resumePayment}
-            </span>
-          </motion.button>
-        )}
-
         {/* Submitted Pending Verification Alert */}
-        {pendingReviewCount > 0 && !unpaidOrder && (
+        {pendingReviewCount > 0 && (
           <motion.button
             {...sectionReveal(0.06)}
             whileHover={{ y: -1 }}
