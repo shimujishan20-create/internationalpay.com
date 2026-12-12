@@ -1127,7 +1127,11 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       return json(req.headers, 403, { code: 'CSRF_BLOCKED', message: 'Forbidden request origin.' });
     }
 
-    // ---- Public Config ----
+    // ---- Health & Public Config ----
+    if (method === 'GET' && path === '/api/health') {
+      return json(req.headers, 200, { ok: true, status: 'healthy' });
+    }
+
     if (method === 'GET' && path === '/api/public/config') {
       const cfg = readPlatformConfig();
       return json(req.headers, 200, {

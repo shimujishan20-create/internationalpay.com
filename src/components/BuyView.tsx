@@ -361,8 +361,8 @@ export function BuyView({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 border-t border-[#E4EFEA] pt-3.5">
-                  <div className="flex items-center gap-5 sm:gap-7">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4EFEA] pt-3.5">
+                  <div className="flex items-center gap-4 sm:gap-7">
                     <div>
                       <p className="font-display text-sm sm:text-base font-extrabold text-[#0C7C64] tabular-nums">
                         +{formatUsd(offer.profit)} USDT
@@ -383,7 +383,7 @@ export function BuyView({
                     whileTap={{ scale: 0.96 }}
                     type="button"
                     onClick={() => onSelectOffer(offer)}
-                    className="min-h-[44px] rounded-xl bg-gradient-to-r from-[#064C3F] to-[#0D7D65] hover:from-[#043B31] hover:to-[#0A6A55] px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-[0_8px_18px_-10px_rgba(6,76,63,0.65)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                    className="min-h-[44px] rounded-xl bg-gradient-to-r from-[#064C3F] to-[#0D7D65] hover:from-[#043B31] hover:to-[#0A6A55] px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-[0_8px_18px_-10px_rgba(6,76,63,0.65)] transition-all whitespace-nowrap shrink-0 ml-auto cursor-pointer"
                   >
                     {t.takeBuyOrder}
                   </motion.button>

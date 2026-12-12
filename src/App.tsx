@@ -1281,13 +1281,13 @@ function EarningPayApp() {
       </aside>
 
       <div className="relative z-10 flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 bg-[#E4F1EC]/76 backdrop-blur-xl border-b border-white/70">
-          <div className="h-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
-            <h1 className="text-xl font-extrabold text-[#0B221D] tracking-tight whitespace-nowrap truncate">
+        <header className="sticky top-0 z-30 h-14 bg-[#E4F1EC]/80 backdrop-blur-xl border-b border-white/70">
+          <div className="h-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
+            <h1 className="text-lg sm:text-xl font-extrabold text-[#0B221D] tracking-tight whitespace-nowrap truncate">
               {pageTitleMap[activeTab]}
             </h1>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               <div className="lg:hidden">
                 <PWAInstallButton
                   lang={lang}
@@ -1303,7 +1303,7 @@ function EarningPayApp() {
                 <button
                   type="button"
                   onClick={() => handleCopyText(profile.shortCode)}
-                  className="px-2.5 h-[38px] text-xs font-bold text-[#143029] hover:bg-[#E4F2EC] tabular-nums whitespace-nowrap cursor-pointer"
+                  className="px-2 sm:px-2.5 h-[38px] text-[11px] sm:text-xs font-bold text-[#143029] hover:bg-[#E4F2EC] tabular-nums whitespace-nowrap cursor-pointer"
                   title={t.copyCode}
                 >
                   ...{profile.shortCode.slice(-3)}
@@ -1497,23 +1497,23 @@ function EarningPayApp() {
               );
             })}
 
-            <div className="relative flex flex-col items-center justify-center">
+            <div className="relative flex flex-col items-center justify-end h-full pb-1.5">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.9 }}
                 onClick={() => guardActiveAccount(() => setSheet({ type: 'team' }))}
                 aria-label={t.referEarn}
-                className="-mt-7 flex flex-col items-center rounded-full p-1 bg-white shadow-[0_10px_24px_rgba(6,76,63,0.35)] ring-2 ring-[#F4C553]/50 cursor-pointer"
+                className="-mt-5 flex flex-col items-center rounded-full p-1 bg-white shadow-[0_8px_20px_rgba(6,76,63,0.32)] ring-2 ring-[#F4C553]/55 cursor-pointer"
               >
                 <MuktaEmblem
-                  size={46}
+                  size={40}
                   shape="circle"
                   logoText={platformConfig.logoText}
                   logoUrl={platformConfig.logoUrl}
                   animated
                 />
               </motion.button>
-              <span className="absolute -bottom-3.5 text-[10px] font-extrabold text-[#064C3F] whitespace-nowrap bg-white/95 px-1.5 py-0.5 rounded-full shadow-xs border border-[#DCEEE6]">
+              <span className="mt-0.5 text-[10px] font-extrabold leading-none text-[#064C3F] whitespace-nowrap">
                 {t.referEarn}
               </span>
             </div>

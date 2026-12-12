@@ -167,53 +167,54 @@ export function AdminAccessGate({
       role="dialog"
       aria-modal="true"
       aria-label={bn ? 'অ্যাডমিন অ্যাক্সেস' : 'Admin Access'}
-      className="fixed inset-0 z-[55] flex items-center justify-center bg-[#031F1A]/75 backdrop-blur-md p-4"
+      className="fixed inset-0 z-[55] flex items-center justify-center overflow-y-auto bg-[#031F1A]/75 backdrop-blur-md p-3 sm:p-4"
     >
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md overflow-hidden rounded-3xl bg-[#F7FBF9] border border-white/80 shadow-2xl"
+        className="my-auto w-full max-w-md overflow-hidden rounded-3xl bg-[#F7FBF9] border border-white/80 shadow-2xl"
       >
-        <div className="mukta-hero-gradient relative px-6 py-6 text-white overflow-hidden">
+        <div className="mukta-hero-gradient relative px-4 py-5 sm:px-6 sm:py-6 text-white overflow-hidden">
           <HeroPattern2D />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={bn ? 'মূল সাইটে ফিরুন' : 'Back to Site'}
-            className="absolute right-4 top-4 z-10 inline-flex h-9 items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3 text-xs font-bold text-white transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>{bn ? 'সাইটে ফিরুন' : 'Site'}</span>
-          </button>
-
-          <div className="relative z-10 flex items-center gap-3.5">
-            <MuktaEmblem
-              size={50}
-              shape="rounded"
-              logoText={logoText}
-              logoUrl={logoUrl}
-              animated
-              className="shrink-0 shadow-lg"
-            />
-            <div className="min-w-0 pr-20">
-              <p className="text-[11px] font-bold text-[#FDE08D] tracking-wide truncate">
-                {brandName}
-              </p>
-              <h2 className="text-lg font-extrabold leading-tight">
-                {!vaultLoaded
-                  ? bn
-                    ? 'যাচাই করা হচ্ছে...'
-                    : 'Loading Vault...'
-                  : isFirstRun
-                  ? bn
-                    ? 'প্রথমবার অ্যাডমিন সেটআপ'
-                    : 'First-Time Admin Setup'
-                  : bn
-                  ? 'অ্যাডমিন প্যানেল লগইন'
-                  : 'Admin Panel Login'}
-              </h2>
+          <div className="relative z-10 flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <MuktaEmblem
+                size={46}
+                shape="rounded"
+                logoText={logoText}
+                logoUrl={logoUrl}
+                animated
+                className="shrink-0 shadow-lg"
+              />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-[#FDE08D] tracking-wide truncate">
+                  {brandName}
+                </p>
+                <h2 className="text-base sm:text-lg font-extrabold leading-tight">
+                  {!vaultLoaded
+                    ? bn
+                      ? 'যাচাই করা হচ্ছে...'
+                      : 'Loading Vault...'
+                    : isFirstRun
+                    ? bn
+                      ? 'প্রথমবার অ্যাডমিন সেটআপ'
+                      : 'First-Time Admin Setup'
+                    : bn
+                    ? 'অ্যাডমিন প্যানেল লগইন'
+                    : 'Admin Panel Login'}
+                </h2>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={bn ? 'মূল সাইটে ফিরুন' : 'Back to Site'}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3 text-xs font-bold text-white transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{bn ? 'সাইটে ফিরুন' : 'Site'}</span>
+            </button>
           </div>
         </div>
 

@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Bell,
   Check,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   Copy,
   CreditCard,
@@ -19,6 +21,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  Menu,
   MessageSquare,
   Package,
   Palette,
@@ -250,6 +253,8 @@ export function AdminPanelModal({
 }: AdminPanelModalProps) {
   const bn = lang === 'bn';
   const [tab, setTab] = useState<AdminTab>('reviews');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobileChatView, setMobileChatView] = useState<'list' | 'chat'>('list');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
   const [panelSuccess, setPanelSuccess] = useState<string | null>(null);
@@ -348,7 +353,9 @@ export function AdminPanelModal({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (pendingLeaveAction) {
+      if (mobileNavOpen) {
+        setMobileNavOpen(false);
+      } else if (pendingLeaveAction) {
         setPendingLeaveAction(null);
       } else if (editingPkg) {
         setEditingPkg(null);
@@ -364,7 +371,7 @@ export function AdminPanelModal({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, pendingLeaveAction, editingPkg, editingReward, newChannel, editingChannelId, adjustUid]);
+  }, [open, mobileNavOpen, pendingLeaveAction, editingPkg, editingReward, newChannel, editingChannelId, adjustUid]);
 
   const pendingReviews = useMemo(
     () => reviews.filter((r) => r.status === 'pending'),
@@ -443,32 +450,88 @@ export function AdminPanelModal({
 
   if (!open) return null;
 
-  const navItems: { key: AdminTab; label: string; icon: typeof ClipboardCheck; badge?: number }[] = [
+  const navItems: {
+    key: AdminTab;
+    label: string;
+    shortLabel: string;
+    desc: string;
+    icon: typeof ClipboardCheck;
+    badge?: number;
+  }[] = [
     {
       key: 'reviews',
       label: bn ? 'রিভিউ' : 'Reviews',
+      shortLabel: bn ? 'রিভিউ' : 'Reviews',
+      desc: bn ? 'জমা, উত্তোলন ও USD অর্ডার যাচাই' : 'Approve deposits, withdrawals & orders',
       icon: ClipboardCheck,
       badge: pendingReviews.length || undefined,
     },
-    { key: 'users', label: bn ? 'ইউজার' : 'Users', icon: Users, badge: users.length || undefined },
+    {
+      key: 'users',
+      label: bn ? 'ইউজার' : 'Users',
+      shortLabel: bn ? 'ইউজার' : 'Users',
+      desc: bn ? 'সার্চ, ব্যালেন্স এডিট ও ভেরিফাই' : 'Search users, balances & verification',
+      icon: Users,
+      badge: users.length || undefined,
+    },
     {
       key: 'support',
       label: bn ? 'লাইভ চ্যাট' : 'Live Chat',
+      shortLabel: bn ? 'চ্যাট' : 'Chat',
+      desc: bn ? 'ইউজারের সাপোর্ট মেসেজের উত্তর দিন' : 'Reply to user support threads',
       icon: MessageSquare,
       badge: waitingSupportCount || undefined,
     },
-    { key: 'packages', label: bn ? 'প্যাকেজ' : 'Packages', icon: Package },
+    {
+      key: 'packages',
+      label: bn ? 'প্যাকেজ' : 'Packages',
+      shortLabel: bn ? 'প্যাকেজ' : 'Packages',
+      desc: bn ? 'USD প্যাকেজ ও মুনাফার হার' : 'Manage USDT packages & profits',
+      icon: Package,
+    },
     {
       key: 'rewards',
       label: bn ? 'পুরস্কার ও বোনাস' : 'Rewards & Bonus',
+      shortLabel: bn ? 'পুরস্কার' : 'Rewards',
+      desc: bn ? 'ওয়েলকাম, দৈনিক ও কাস্টম পুরস্কার' : 'Global & custom bonus offers',
       icon: Gift,
       badge: rewards.filter((r) => r.enabled).length || undefined,
     },
-    { key: 'payments', label: bn ? 'পেমেন্ট মাধ্যম' : 'Payments', icon: CreditCard },
-    { key: 'referrals', label: bn ? 'রেফার লেভেল' : 'Referrals', icon: Layers },
-    { key: 'branding', label: bn ? 'ব্র্যান্ড ও স্লাইডার' : 'Brand & Slider', icon: Palette },
-    { key: 'notifications', label: bn ? 'নোটিফিকেশন' : 'Notifications', icon: Bell },
-    { key: 'access', label: bn ? 'অ্যাক্সেস ও পাসওয়ার্ড' : 'Access & Password', icon: KeyRound },
+    {
+      key: 'payments',
+      label: bn ? 'পেমেন্ট মাধ্যম' : 'Payments',
+      shortLabel: bn ? 'পেমেন্ট' : 'Payments',
+      desc: bn ? 'bKash, Nagad, Binance ও রেট' : 'Payment channels & USD rate',
+      icon: CreditCard,
+    },
+    {
+      key: 'referrals',
+      label: bn ? 'রেফার লেভেল' : 'Referrals',
+      shortLabel: bn ? 'রেফার' : 'Referrals',
+      desc: bn ? 'লেভেল অনুযায়ী রেফার কমিশন (%)' : 'Multi-level referral commission %',
+      icon: Layers,
+    },
+    {
+      key: 'branding',
+      label: bn ? 'ব্র্যান্ড ও স্লাইডার' : 'Brand & Slider',
+      shortLabel: bn ? 'ব্র্যান্ড' : 'Brand',
+      desc: bn ? 'লোগো, নাম, নোটিশ ও ব্যানার' : 'Logo, notices & home slider',
+      icon: Palette,
+    },
+    {
+      key: 'notifications',
+      label: bn ? 'নোটিফিকেশন' : 'Notifications',
+      shortLabel: bn ? 'নোটিশ' : 'Alerts',
+      desc: bn ? 'সবাইকে বা ইউজারকে মেসেজ পাঠান' : 'Send broadcast or direct alerts',
+      icon: Bell,
+    },
+    {
+      key: 'access',
+      label: bn ? 'অ্যাক্সেস ও পাসওয়ার্ড' : 'Access & Password',
+      shortLabel: bn ? 'অ্যাক্সেস' : 'Access',
+      desc: bn ? 'পাসওয়ার্ড, অ্যাডমিন ইমেইল ও টিম' : 'Password, owner email & co-admins',
+      icon: KeyRound,
+    },
   ];
 
   const formatActionError = (err: unknown): string => {
@@ -833,41 +896,51 @@ export function AdminPanelModal({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         {/* Top Bar */}
-        <header className="shrink-0 bg-white border-b border-[#E3EEE9] px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <ShieldCheck className="h-5 w-5 text-[#0B6B53] shrink-0 lg:hidden" />
-            <h2 className="text-base sm:text-lg font-extrabold text-[#10231D] truncate">
+        <header className="shrink-0 bg-white border-b border-[#E3EEE9] px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label={bn ? 'সব মেনু খুলুন' : 'Open Admin Menu'}
+              className="lg:hidden inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#0D221B] px-2.5 text-xs font-bold text-white cursor-pointer"
+            >
+              <Menu className="h-4 w-4 text-[#FDE08D]" />
+              <span>{bn ? 'মেনু' : 'Menu'}</span>
+            </button>
+            <h2 className="text-sm sm:text-lg font-extrabold text-[#10231D] truncate">
               {navItems.find((i) => i.key === tab)?.label}
             </h2>
             {isConfigDirty && (
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-2 py-0.5 text-[11px] font-bold text-[#92400E]">
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-2 py-0.5 text-[11px] font-bold text-[#92400E] shrink-0">
                 {bn ? 'অসংরক্ষিত' : 'Unsaved'}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => requestLockOrExit('lock')}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#FFF6DF] hover:bg-[#FEECC1] px-3 text-xs font-bold text-[#6E4403] cursor-pointer"
+              className="inline-flex h-9 sm:h-10 items-center gap-1 rounded-xl bg-[#FFF6DF] hover:bg-[#FEECC1] px-2.5 sm:px-3 text-xs font-bold text-[#6E4403] whitespace-nowrap cursor-pointer"
             >
               <Lock className="h-3.5 w-3.5" />
-              <span>{bn ? 'লক করুন' : 'Lock'}</span>
+              <span className="hidden sm:inline">{bn ? 'লক করুন' : 'Lock'}</span>
+              <span className="sm:hidden">{bn ? 'লক' : 'Lock'}</span>
             </button>
             <button
               type="button"
               onClick={() => requestLockOrExit('exit')}
               aria-label={bn ? 'মূল সাইটে যান' : 'Open User Site'}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#ECF5F1] hover:bg-[#DFECE6] px-3 text-xs font-bold text-[#10231D] cursor-pointer"
+              className="inline-flex h-9 sm:h-10 items-center gap-1 rounded-xl bg-[#ECF5F1] hover:bg-[#DFECE6] px-2.5 sm:px-3 text-xs font-bold text-[#10231D] whitespace-nowrap cursor-pointer"
             >
               <Home className="h-3.5 w-3.5 text-[#0B6B53]" />
-              <span>{bn ? 'মূল সাইট' : 'User Site'}</span>
+              <span className="hidden sm:inline">{bn ? 'মূল সাইট' : 'User Site'}</span>
+              <span className="sm:hidden">{bn ? 'সাইট' : 'Site'}</span>
             </button>
           </div>
         </header>
 
-        {/* Mobile Horizontal Tab Strip */}
-        <div className="lg:hidden shrink-0 bg-white border-b border-[#E3EEE9] px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {/* Tablet/Scrollable Quick Tab Strip (compact inside workspace on phones) */}
+        <div className="hidden sm:flex lg:hidden shrink-0 bg-white border-b border-[#E3EEE9] px-4 py-2 items-center gap-1.5 overflow-x-auto no-scrollbar">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;
@@ -895,9 +968,123 @@ export function AdminPanelModal({
           })}
         </div>
 
+        {/* Mobile Slide-Over All Sections Drawer */}
+        {mobileNavOpen && (
+          <div className="lg:hidden fixed inset-0 z-50 flex">
+            <div
+              onClick={() => setMobileNavOpen(false)}
+              className="absolute inset-0 bg-[#051812]/60 backdrop-blur-xs"
+            />
+            <div className="relative z-10 w-[86%] max-w-xs h-full bg-[#0D221B] text-white flex flex-col justify-between shadow-2xl overflow-hidden">
+              <div className="flex items-center justify-between gap-2 px-4 py-4 border-b border-white/10">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <MuktaEmblem
+                    size={36}
+                    shape="rounded"
+                    logoText={draft.logoText}
+                    logoUrl={draft.logoUrl}
+                    className="shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#FDE08D] uppercase tracking-wider">
+                      {bn ? 'অ্যাডমিন মেনু' : 'Admin Menu'}
+                    </p>
+                    <p className="text-[11px] text-emerald-100/75 truncate">{draft.siteName}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-label="Close menu"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        setTab(item.key);
+                        setPanelError(null);
+                        setMobileNavOpen(false);
+                        if (item.key === 'support') setMobileChatView('list');
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0F8C6C] text-white'
+                          : 'bg-white/5 text-emerald-50/90 hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                            active ? 'bg-white/15 text-[#FDE08D]' : 'bg-white/10 text-emerald-100'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold truncate">{item.label}</p>
+                          <p className="text-[11px] text-emerald-100/70 truncate">{item.desc}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {item.badge !== undefined && (
+                          <span className="font-display text-xs font-extrabold text-[#FDE08D] tabular-nums">
+                            {item.badge}
+                          </span>
+                        )}
+                        <ChevronRight className="h-4 w-4 opacity-60" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <div className="p-3.5 border-t border-white/10 space-y-2.5 bg-[#091A14]">
+                <div className="flex items-center gap-2 text-[11px] text-emerald-100/75">
+                  <ShieldCheck className="h-4 w-4 text-[#FDE08D] shrink-0" />
+                  <span className="truncate">{adminEmail}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false);
+                      requestLockOrExit('lock');
+                    }}
+                    className="min-h-[40px] rounded-xl bg-[#F4C553]/18 border border-[#F4C553]/35 text-xs font-bold text-[#FDE08D] flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>{bn ? 'লক করুন' : 'Lock'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false);
+                      requestLockOrExit('exit');
+                    }}
+                    className="min-h-[40px] rounded-xl bg-white/10 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Home className="h-3.5 w-3.5" />
+                    <span>{bn ? 'মূল সাইট' : 'User Site'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Scrollable Workspace */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24">
-          <div className="max-w-5xl mx-auto space-y-5">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6 pb-28 lg:pb-12">
+          <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5">
             {pendingLeaveAction && (
               <div
                 role="alertdialog"
@@ -1011,36 +1198,36 @@ export function AdminPanelModal({
               </div>
             )}
             {/* KPI Summary Row */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="rounded-2xl bg-white p-4 border border-[#E7F0EC]">
-                <p className="text-[11px] font-semibold text-[#5A6E67]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+              <div className="rounded-2xl bg-white p-3 sm:p-4 border border-[#E7F0EC]">
+                <p className="text-[11px] font-semibold text-[#5A6E67] truncate">
                   {bn ? 'মোট ইউজার' : 'Total Users'}
                 </p>
-                <p className="mt-1 font-display text-2xl font-extrabold text-[#10231D] tabular-nums">
+                <p className="mt-0.5 sm:mt-1 font-display text-lg sm:text-2xl font-extrabold text-[#10231D] tabular-nums">
                   {users.length}
                 </p>
               </div>
-              <div className="rounded-2xl bg-white p-4 border border-[#E7F0EC]">
-                <p className="text-[11px] font-semibold text-[#5A6E67]">
+              <div className="rounded-2xl bg-white p-3 sm:p-4 border border-[#E7F0EC]">
+                <p className="text-[11px] font-semibold text-[#5A6E67] truncate">
                   {bn ? 'অপেক্ষমান রিভিউ' : 'Pending Reviews'}
                 </p>
-                <p className="mt-1 font-display text-2xl font-extrabold text-[#B87409] tabular-nums">
+                <p className="mt-0.5 sm:mt-1 font-display text-lg sm:text-2xl font-extrabold text-[#B87409] tabular-nums">
                   {pendingReviews.length}
                 </p>
               </div>
-              <div className="rounded-2xl bg-white p-4 border border-[#E7F0EC]">
-                <p className="text-[11px] font-semibold text-[#5A6E67]">
+              <div className="rounded-2xl bg-white p-3 sm:p-4 border border-[#E7F0EC]">
+                <p className="text-[11px] font-semibold text-[#5A6E67] truncate">
                   {bn ? 'মোট ইউজার ব্যালেন্স' : 'Total Balances'}
                 </p>
-                <p className="mt-1 font-display text-xl sm:text-2xl font-extrabold text-[#0B6B53] tabular-nums">
+                <p className="mt-0.5 sm:mt-1 font-display text-lg sm:text-2xl font-extrabold text-[#0B6B53] tabular-nums truncate">
                   ${formatUsd(totalUserBalance)}
                 </p>
               </div>
-              <div className="rounded-2xl bg-white p-4 border border-[#E7F0EC]">
-                <p className="text-[11px] font-semibold text-[#5A6E67]">
+              <div className="rounded-2xl bg-white p-3 sm:p-4 border border-[#E7F0EC]">
+                <p className="text-[11px] font-semibold text-[#5A6E67] truncate">
                   {bn ? 'সক্রিয় প্যাকেজ' : 'Active Packages'}
                 </p>
-                <p className="mt-1 font-display text-2xl font-extrabold text-[#10231D] tabular-nums">
+                <p className="mt-0.5 sm:mt-1 font-display text-lg sm:text-2xl font-extrabold text-[#10231D] tabular-nums">
                   {packages.length > 0
                     ? packages.filter((p) => p.enabled).length
                     : USDT_OFFERS.length}
@@ -1777,7 +1964,7 @@ export function AdminPanelModal({
                     {visiblePackages.map((pkg) => (
                       <div
                         key={pkg.id}
-                        className={`rounded-2xl bg-white border p-4 flex items-center justify-between gap-3 ${
+                        className={`rounded-2xl bg-white border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                           pkg.enabled ? 'border-[#E3EEE9]' : 'border-[#E5E7EB] opacity-60'
                         }`}
                       >
@@ -2343,7 +2530,7 @@ export function AdminPanelModal({
                         return (
                           <div
                             key={r.id}
-                            className={`rounded-2xl bg-white border p-4 flex items-start justify-between gap-3 ${
+                            className={`rounded-2xl bg-white border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 ${
                               r.enabled ? 'border-[#E3EEE9]' : 'border-[#E5E7EB] opacity-60'
                             }`}
                           >
@@ -2629,11 +2816,11 @@ export function AdminPanelModal({
                       return (
                         <div
                           key={ch.id}
-                          className={`rounded-2xl bg-white border p-4 space-y-3 ${
+                          className={`rounded-2xl bg-white border p-3.5 sm:p-4 space-y-3 ${
                             ch.enabled ? 'border-[#E3EEE9]' : 'border-[#E5E7EB] opacity-65'
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                             <div className="min-w-0">
                               <p className="text-sm font-extrabold text-[#10231D]">{ch.name}</p>
                               <p className="text-xs font-semibold text-[#0B6B53] break-all tabular-nums">
@@ -2803,7 +2990,7 @@ export function AdminPanelModal({
                   {draft.referralLevels.map((lvl, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center gap-2.5 rounded-xl bg-[#F5F9F7] p-3"
+                      className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl bg-[#F5F9F7] p-2.5 sm:p-3"
                     >
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0B6B53] text-xs font-extrabold text-white tabular-nums">
                         L{idx + 1}
@@ -2820,9 +3007,9 @@ export function AdminPanelModal({
                             ),
                           }))
                         }
-                        className="flex-1 min-h-[40px] rounded-lg bg-white px-3 text-xs font-semibold border border-[#DCE7E2]"
+                        className="min-w-[120px] flex-1 min-h-[40px] rounded-lg bg-white px-3 text-sm sm:text-xs font-semibold border border-[#DCE7E2]"
                       />
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 ml-auto shrink-0">
                         <input
                           type="number"
                           min={0}
@@ -2839,25 +3026,25 @@ export function AdminPanelModal({
                               ),
                             }))
                           }
-                          className="w-20 min-h-[40px] rounded-lg bg-white px-2.5 text-xs font-bold text-right tabular-nums border border-[#DCE7E2]"
+                          className="w-20 min-h-[40px] rounded-lg bg-white px-2.5 text-sm sm:text-xs font-bold text-right tabular-nums border border-[#DCE7E2]"
                         />
                         <span className="text-xs font-bold text-[#415750]">%</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              referralLevels: p.referralLevels
+                                .filter((_, i) => i !== idx)
+                                .map((item, newIdx) => ({ ...item, level: newIdx + 1 })),
+                            }))
+                          }
+                          aria-label="Remove level"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#B42318] cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraft((p) => ({
-                            ...p,
-                            referralLevels: p.referralLevels
-                              .filter((_, i) => i !== idx)
-                              .map((item, newIdx) => ({ ...item, level: newIdx + 1 })),
-                          }))
-                        }
-                        aria-label="Remove level"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#B42318] cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
                     </div>
                   ))}
                 </div>
@@ -3516,14 +3703,18 @@ export function AdminPanelModal({
 
             {tab === 'support' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full">
-                {/* Thread list */}
-                <div className="lg:col-span-5 rounded-2xl bg-white border border-[#E3EEE9] flex flex-col overflow-hidden max-h-[420px] lg:max-h-[680px]">
+                {/* Thread list (hidden on mobile when viewing a specific chat) */}
+                <div
+                  className={`${
+                    mobileChatView === 'chat' ? 'hidden lg:flex' : 'flex'
+                  } lg:col-span-5 rounded-2xl bg-white border border-[#E3EEE9] flex-col overflow-hidden max-h-[65dvh] lg:max-h-[680px]`}
+                >
                   <div className="p-3.5 border-b border-[#EEF4F1] space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-sm font-extrabold text-[#10231D]">
                         {bn ? 'ইউজার লাইভ চ্যাট ইনবক্স' : 'User Live Chat Inbox'}
                       </h3>
-                      <span className="text-[11px] font-bold text-[#0B6B53] bg-[#ECF5F1] px-2 py-0.5 rounded-lg tabular-nums">
+                      <span className="text-[11px] font-bold text-[#0B6B53] bg-[#ECF5F1] px-2 py-0.5 rounded-lg tabular-nums shrink-0">
                         {waitingSupportCount > 0
                           ? bn
                             ? `${waitingSupportCount}টি অপেক্ষমান`
@@ -3540,7 +3731,7 @@ export function AdminPanelModal({
                         value={supportSearch}
                         onChange={(e) => setSupportSearch(e.target.value)}
                         placeholder={bn ? 'ইমেইল, নাম বা কোড খুঁজুন...' : 'Search email, name, or code...'}
-                        className="w-full min-h-[40px] rounded-xl bg-[#F3F7F5] pl-9 pr-3 text-xs font-medium text-[#10231D] focus:bg-white focus:outline-none border border-transparent focus:border-[#0B6B53]"
+                        className="w-full min-h-[40px] rounded-xl bg-[#F3F7F5] pl-9 pr-3 text-sm sm:text-xs font-medium text-[#10231D] focus:bg-white focus:outline-none border border-transparent focus:border-[#0B6B53]"
                       />
                     </div>
                   </div>
@@ -3563,10 +3754,13 @@ export function AdminPanelModal({
                           <button
                             key={th.uid}
                             type="button"
-                            onClick={() => setSelectedSupportUid(th.uid)}
+                            onClick={() => {
+                              setSelectedSupportUid(th.uid);
+                              setMobileChatView('chat');
+                            }}
                             className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
                               isSelected
-                                ? 'bg-[#ECF5F1] border-l-4 border-[#0B6B53]'
+                                ? 'bg-[#ECF5F1]'
                                 : 'hover:bg-[#F7FBF9]'
                             }`}
                           >
@@ -3574,11 +3768,14 @@ export function AdminPanelModal({
                               <p className="text-xs font-extrabold text-[#10231D] truncate">
                                 {th.displayName} ({th.shortCode || th.uid.slice(-4)})
                               </p>
-                              {th.needsReply && (
-                                <span className="shrink-0 rounded-full bg-[#FEF3C7] text-[#92400E] px-2 py-0.5 text-[10px] font-extrabold">
-                                  {bn ? 'উত্তর দিন' : 'Reply'}
-                                </span>
-                              )}
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {th.needsReply && (
+                                  <span className="rounded-lg bg-[#FEF3C7] text-[#92400E] px-2 py-0.5 text-[10px] font-extrabold">
+                                    {bn ? 'উত্তর দিন' : 'Reply'}
+                                  </span>
+                                )}
+                                <ChevronRight className="h-4 w-4 text-[#748A82] lg:hidden" />
+                              </div>
                             </div>
                             <p className="text-[11px] text-[#5A6E67] truncate mt-0.5">{th.email}</p>
                             {lastMsg && (
@@ -3598,8 +3795,12 @@ export function AdminPanelModal({
                   </div>
                 </div>
 
-                {/* Conversation pane */}
-                <div className="lg:col-span-7 rounded-2xl bg-white border border-[#E3EEE9] flex flex-col overflow-hidden min-h-[420px] max-h-[680px]">
+                {/* Conversation pane (full-screen master-detail on mobile) */}
+                <div
+                  className={`${
+                    mobileChatView === 'list' ? 'hidden lg:flex' : 'flex'
+                  } lg:col-span-7 rounded-2xl bg-white border border-[#E3EEE9] flex-col overflow-hidden h-[68dvh] min-h-[420px] lg:h-auto lg:max-h-[680px]`}
+                >
                   {!activeSupportThread ? (
                     <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2">
                       <MessageSquare className="h-10 w-10 text-[#9BB2A9]" />
@@ -3614,26 +3815,36 @@ export function AdminPanelModal({
                     </div>
                   ) : (
                     <>
-                      <div className="px-4 py-3 border-b border-[#EEF4F1] bg-[#F8FBFA] flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-extrabold text-[#10231D] truncate">
-                            {activeSupportThread.displayName}
-                          </p>
-                          <p className="text-xs text-[#5A6E67] truncate">
-                            {activeSupportThread.email} · {activeSupportThread.shortCode}
-                          </p>
+                      <div className="px-3 sm:px-4 py-3 border-b border-[#EEF4F1] bg-[#F8FBFA] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setMobileChatView('list')}
+                            className="lg:hidden inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-white border border-[#DCEAE4] px-2.5 text-xs font-bold text-[#0B6B53] cursor-pointer"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            <span>{bn ? 'ইনবক্স' : 'Inbox'}</span>
+                          </button>
+                          <div className="min-w-0">
+                            <p className="text-sm font-extrabold text-[#10231D] truncate">
+                              {activeSupportThread.displayName}
+                            </p>
+                            <p className="text-[11px] sm:text-xs text-[#5A6E67] truncate">
+                              {activeSupportThread.email} · {activeSupportThread.shortCode}
+                            </p>
+                          </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => onCopyText(activeSupportThread.email)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#E3F2EC] hover:bg-[#D3EAE0] px-2.5 text-[11px] font-bold text-[#064C3F] shrink-0 cursor-pointer"
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E3F2EC] hover:bg-[#D3EAE0] px-2.5 text-[11px] font-bold text-[#064C3F] shrink-0 cursor-pointer"
                         >
                           <Copy className="h-3 w-3" />
                           <span>{bn ? 'ইমেইল' : 'Email'}</span>
                         </button>
                       </div>
 
-                      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FCFDFC]">
+                      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3 bg-[#FCFDFC]">
                         {activeSupportThread.messages.map((msg) => {
                           const isSupport = msg.sender === 'support';
                           return (
@@ -3642,7 +3853,7 @@ export function AdminPanelModal({
                               className={`flex ${isSupport ? 'justify-end' : 'justify-start'}`}
                             >
                               <div
-                                className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed ${
+                                className={`max-w-[88%] sm:max-w-[85%] rounded-2xl px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm leading-relaxed ${
                                   isSupport
                                     ? 'rounded-tr-md bg-[#0B6B53] text-white'
                                     : 'rounded-tl-md bg-[#ECF5F1] text-[#10231D]'
@@ -3670,8 +3881,8 @@ export function AdminPanelModal({
                         <div ref={supportChatEndRef} />
                       </div>
 
-                      <div className="border-t border-[#EEF4F1] p-3 space-y-2.5 bg-white">
-                        <div className="flex flex-wrap gap-1.5">
+                      <div className="border-t border-[#EEF4F1] p-2.5 sm:p-3 space-y-2 bg-white">
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
                           {(bn
                             ? [
                                 'আপনার অনুরোধটি যাচাই করা হচ্ছে, অনুগ্রহ করে একটু অপেক্ষা করুন।',
@@ -3688,7 +3899,7 @@ export function AdminPanelModal({
                               key={preset}
                               type="button"
                               onClick={() => setSupportReplyDraft(preset)}
-                              className="rounded-lg border border-[#DCEAE4] bg-[#F6FAF8] hover:bg-[#ECF5F1] px-2.5 py-1 text-[11px] font-semibold text-[#0B6B53] cursor-pointer"
+                              className="shrink-0 sm:shrink rounded-lg border border-[#DCEAE4] bg-[#F6FAF8] hover:bg-[#ECF5F1] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B6B53] whitespace-nowrap sm:whitespace-normal cursor-pointer"
                             >
                               {preset}
                             </button>
@@ -3717,12 +3928,12 @@ export function AdminPanelModal({
                             placeholder={
                               bn ? 'ইউজারের জন্য উত্তর লিখুন...' : 'Write your reply to the user...'
                             }
-                            className="flex-1 min-h-[44px] rounded-xl bg-[#F3F7F5] px-4 text-xs sm:text-sm text-[#10231D] placeholder:text-[#869A93] focus:bg-white focus:outline-none border border-transparent focus:border-[#0B6B53]"
+                            className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-[#F3F7F5] px-3.5 sm:px-4 text-sm text-[#10231D] placeholder:text-[#869A93] focus:bg-white focus:outline-none border border-transparent focus:border-[#0B6B53]"
                           />
                           <button
                             type="submit"
                             disabled={!supportReplyDraft.trim() || busyKey === 'reply_support'}
-                            className="inline-flex h-[44px] items-center gap-1.5 rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-50 px-4 text-xs font-bold text-white cursor-pointer"
+                            className="inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-50 px-3.5 sm:px-4 text-xs font-bold text-white cursor-pointer"
                           >
                             {busyKey === 'reply_support' ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
@@ -3742,9 +3953,9 @@ export function AdminPanelModal({
             {tab === 'access' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {/* Change Admin Username & Password */}
-                <div className="rounded-2xl bg-white border border-[#E3EEE9] p-5 space-y-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+                <div className="rounded-2xl bg-white border border-[#E3EEE9] p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
                       <h3 className="text-base font-extrabold text-[#10231D]">
                         {bn ? 'ইউজারনেম ও পাসওয়ার্ড পরিবর্তন' : 'Change Username & Password'}
                       </h3>
@@ -3765,7 +3976,7 @@ export function AdminPanelModal({
                           typeof window !== 'undefined' ? `${window.location.origin}/admin` : '/admin'
                         )
                       }
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#ECF5F1] hover:bg-[#DCECE5] px-3 text-xs font-bold text-[#0B6B53] whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl bg-[#ECF5F1] hover:bg-[#DCECE5] px-3 text-xs font-bold text-[#0B6B53] whitespace-nowrap cursor-pointer"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       <span>{bn ? 'অ্যাডমিন লিংক' : 'Admin URL'}</span>
@@ -4122,7 +4333,7 @@ export function AdminPanelModal({
                       <select
                         value={selectedNewAdminUid}
                         onChange={(e) => setSelectedNewAdminUid(e.target.value)}
-                        className="flex-1 min-h-[44px] rounded-xl bg-[#F3F7F5] px-3 text-xs font-semibold text-[#10231D]"
+                        className="w-full min-w-0 flex-1 min-h-[44px] rounded-xl bg-[#F3F7F5] px-3 text-sm sm:text-xs font-semibold text-[#10231D]"
                       >
                         <option value="">
                           {bn ? 'ইউজার নির্বাচন করুন...' : 'Select a registered user...'}
@@ -4225,7 +4436,7 @@ export function AdminPanelModal({
         </div>
 
         {isConfigDirty && (
-          <div className="shrink-0 z-20 border-t border-[#D7E6E0] bg-white/95 backdrop-blur px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-[0_-6px_20px_-8px_rgba(11,107,83,0.16)]">
+          <div className="shrink-0 z-20 mb-14 lg:mb-0 border-t border-[#D7E6E0] bg-white/95 backdrop-blur px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-[0_-6px_20px_-8px_rgba(11,107,83,0.16)]">
             <div className="flex items-center gap-2 text-xs font-bold text-[#92400E]">
               <AlertCircle className="h-4 w-4 text-[#D97706] shrink-0" />
               <span>
@@ -4268,6 +4479,63 @@ export function AdminPanelModal({
             </div>
           </div>
         )}
+
+        {/* Mobile Bottom Quick Navigation Bar */}
+        <nav
+          aria-label={bn ? 'অ্যাডমিন নেভিগেশন' : 'Admin Mobile Navigation'}
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-xl border-t border-[#DFECE6] pb-safe"
+        >
+          <div className="grid grid-cols-5 h-14 max-w-lg mx-auto">
+            {(
+              [
+                { key: 'reviews', icon: ClipboardCheck, label: bn ? 'রিভিউ' : 'Reviews', badge: pendingReviews.length || undefined },
+                { key: 'users', icon: Users, label: bn ? 'ইউজার' : 'Users' },
+                { key: 'support', icon: MessageSquare, label: bn ? 'চ্যাট' : 'Chat', badge: waitingSupportCount || undefined },
+                { key: 'payments', icon: CreditCard, label: bn ? 'পেমেন্ট' : 'Payments' },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    setTab(item.key);
+                    setPanelError(null);
+                    setMobileNavOpen(false);
+                    if (item.key === 'support') setMobileChatView('list');
+                  }}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+                    active ? 'text-[#0B6B53]' : 'text-[#5A6E67]'
+                  }`}
+                >
+                  <div className="relative">
+                    <Icon className={`h-4 w-4 ${active ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+                    {'badge' in item && item.badge ? (
+                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D97706] text-white text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="whitespace-nowrap">{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+                mobileNavOpen || !['reviews', 'users', 'support', 'payments'].includes(tab)
+                  ? 'text-[#0B6B53]'
+                  : 'text-[#5A6E67]'
+              }`}
+            >
+              <Menu className="h-4 w-4" />
+              <span className="whitespace-nowrap">{bn ? 'সব মেনু' : 'Menu'}</span>
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
   );

@@ -184,9 +184,9 @@ export function HomeView({
             </>
           )}
 
-          <div className="flex items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center justify-between gap-3 sm:gap-4 relative z-10">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 mb-3">
+              <div className="flex items-center gap-2 mb-2.5 sm:mb-3">
                 <span className="font-display text-[11px] sm:text-xs font-bold tracking-[0.06em] text-[#FDE08D] truncate">
                   {brandName}
                 </span>
@@ -200,11 +200,11 @@ export function HomeView({
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                 >
-                  <h2 className="font-display text-[22px] sm:text-[32px] font-extrabold leading-[1.14] tracking-tight text-balance">
+                  <h2 className="font-display text-[20px] sm:text-[32px] font-extrabold leading-[1.16] tracking-tight text-balance">
                     {currentBanner.headline}
                   </h2>
                   {currentBanner.sub && (
-                    <p className="mt-2.5 text-xs sm:text-sm text-emerald-50/88 leading-relaxed max-w-md">
+                    <p className="mt-2 sm:mt-2.5 text-xs sm:text-sm text-emerald-50/88 leading-relaxed max-w-md">
                       {currentBanner.sub}
                     </p>
                   )}
@@ -213,7 +213,7 @@ export function HomeView({
                     whileHover={{ y: -1.5, scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={currentBanner.onClick}
-                    className="mt-5 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F4C553] hover:bg-[#F8D272] px-5 py-2 text-xs sm:text-sm font-extrabold text-[#04241E] shadow-[0_10px_24px_-10px_rgba(244,197,83,0.65)] transition-colors whitespace-nowrap cursor-pointer"
+                    className="mt-4 sm:mt-5 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F4C553] hover:bg-[#F8D272] px-4 sm:px-5 py-2 text-xs sm:text-sm font-extrabold text-[#04241E] shadow-[0_10px_24px_-10px_rgba(244,197,83,0.65)] transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <span>{currentBanner.cta}</span>
                     <ChevronRight className="h-4 w-4 stroke-[2.5]" />
@@ -229,7 +229,7 @@ export function HomeView({
                 logoText={platformConfig.logoText}
                 logoUrl={platformConfig.logoUrl}
                 animated
-                className="w-[80px] h-[80px] sm:w-[116px] sm:h-[116px] drop-shadow-[0_14px_26px_rgba(0,0,0,0.38)]"
+                className="w-[64px] h-[64px] sm:w-[116px] sm:h-[116px] drop-shadow-[0_14px_26px_rgba(0,0,0,0.38)]"
               />
             </div>
           </div>
@@ -344,15 +344,15 @@ export function HomeView({
             <motion.div
               whileHover={{ y: -1.5 }}
               transition={{ duration: 0.16 }}
-              className="flex items-center justify-between rounded-2xl bg-white/95 px-4 py-3.5 shadow-[0_6px_18px_-14px_rgba(4,46,38,0.25)]"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/95 px-4 py-3.5 shadow-[0_6px_18px_-14px_rgba(4,46,38,0.25)]"
             >
               <div className="flex items-center gap-3 text-sm font-bold text-[#0B221D]">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E3F2EC] text-[#064C3F]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E3F2EC] text-[#064C3F]">
                   <Wallet className="h-4 w-4" />
                 </span>
                 <span>{t.todayIncome}</span>
               </div>
-              <span className="font-display text-base sm:text-lg font-extrabold text-[#064C3F] tabular-nums">
+              <span className="font-display text-base sm:text-lg font-extrabold text-[#064C3F] tabular-nums ml-auto">
                 {formatUsd(todayIncome)} USD
               </span>
             </motion.div>
