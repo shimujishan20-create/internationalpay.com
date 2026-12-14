@@ -430,6 +430,25 @@ export function AdminPanelModal({
   const [supportReplyDraft, setSupportReplyDraft] = useState('');
   const supportChatEndRef = useRef<HTMLDivElement | null>(null);
 
+  const realUsersCount = Math.max(analytics.totalUsers, users.length);
+  const currentHomeUsersDisplay =
+    realUsersCount + Math.max(0, Math.round(draft.totalUsersDisplayOffset || 0));
+  const [homeUserCountInput, setHomeUserCountInput] = useState<string>(() =>
+    String(
+      Math.max(analytics.totalUsers, users.length) +
+        Math.max(0, Math.round(config.totalUsersDisplayOffset || 0))
+    )
+  );
+
+  useEffect(() => {
+    setHomeUserCountInput(
+      String(
+        Math.max(analytics.totalUsers, users.length) +
+          Math.max(0, Math.round(config.totalUsersDisplayOffset || 0))
+      )
+    );
+  }, [config.totalUsersDisplayOffset, analytics.totalUsers, users.length]);
+
   useEffect(() => {
     if (adminVault?.username) {
       setVaultUserInput(adminVault.username);
@@ -846,6 +865,11 @@ export function AdminPanelModal({
       welcomeBonus: Math.max(0, roundMoney(Number(rawTarget.welcomeBonus) || 0)),
       dailyCheckInBonus: Math.max(0, roundMoney(Number(rawTarget.dailyCheckInBonus) || 0)),
       defaultBonusRate: Math.min(100, Math.max(0, roundMoney(Number(rawTarget.defaultBonusRate) || 0))),
+      showTotalUsersOnHome: rawTarget.showTotalUsersOnHome !== false,
+      totalUsersDisplayOffset: Math.max(
+        0,
+        Math.min(10000000, Math.round(Number(rawTarget.totalUsersDisplayOffset) || 0))
+      ),
       referralOfferText: (rawTarget.referralOfferText ?? '').trim().slice(0, 120),
       founderNameBn: (rawTarget.founderNameBn ?? '').trim().slice(0, 120),
       founderNameEn: (rawTarget.founderNameEn ?? '').trim().slice(0, 120),
@@ -918,8 +942,99 @@ export function AdminPanelModal({
     lastSyncedSnapshotRef.current = savedSnapshot;
     setNewChannel(null);
     setEditingChannelId(null);
+    setHomeUserCountInput(
+      String(realUsersCount + Math.max(0, Math.round(rest.totalUsersDisplayOffset || 0)))
+    );
     setPanelError(null);
     setPanelSuccess(bn ? 'অসংরক্ষিত পরিবর্তন বাতিল করা হয়েছে।' : 'Unsaved changes discarded.');
+  };
+
+  const applyHomeUserCount = async (targetCount: number, showCard = true) => {
+    const cleanTarget = Math.max(0, Math.min(10000000, Math.round(targetCount)));
+    const nextOffset = Math.max(0, cleanTarget - realUsersCount);
+    const nextDraft = {
+      ...draft,
+      showTotalUsersOnHome: showCard,
+      totalUsersDisplayOffset: nextOffset,
+    };
+    setDraft(nextDraft);
+    setHomeUserCountInput(String(realUsersCount + nextOffset));
+    await handleSaveDraft(nextDraft);
+  };
+
+  const renderHomeUserCountCard = () => {
+    const isVisible = draft.showTotalUsersOnHome !== false;
+    const parsedTarget = Math.max(0, Math.round(Number(homeUserCountInput) || 0));
+    return (
+      <section className="rounded-2xl bg-white border border-[#D4E7DE] p-4 sm:p-5 space-y-3 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-extrabold text-[#10231D] flex items-center gap-2">
+              <Users className="h-4 w-4 text-[#0B6B53] shrink-0" />
+              <span>{bn ? 'হোম পেজে মোট ইউজার সংখ্যা সেট করুন' : 'Home Total Users Display'}</span>
+            </h3>
+            <p className="text-xs text-[#5A6E67] mt-0.5 tabular-nums">
+              {bn
+                ? `আসল নিবন্ধিত: ${realUsersCount} জন · হোম পেজে দেখাচ্ছে: ${currentHomeUsersDisplay.toLocaleString('en-US')} জন`
+                : `Real registered: ${realUsersCount} · Shown on Home: ${currentHomeUsersDisplay.toLocaleString('en-US')}`}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isVisible}
+            disabled={busyKey === 'save_config'}
+            onClick={() => {
+              const nextDraft = { ...draft, showTotalUsersOnHome: !isVisible };
+              setDraft(nextDraft);
+              void handleSaveDraft(nextDraft);
+            }}
+            className={`min-h-[36px] rounded-xl px-3.5 text-xs font-extrabold cursor-pointer disabled:opacity-60 transition-colors ${
+              isVisible ? 'bg-[#0B6B53] text-white' : 'bg-[#E5E7EB] text-[#374151]'
+            }`}
+          >
+            {isVisible ? (bn ? 'চালু (ON)' : 'Visible (ON)') : bn ? 'বন্ধ (OFF)' : 'Hidden (OFF)'}
+          </button>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <input
+            type="number"
+            min={realUsersCount}
+            max={10000000}
+            step={1}
+            value={homeUserCountInput}
+            onChange={(e) => setHomeUserCountInput(e.target.value)}
+            placeholder={bn ? 'যেমন: 1500' : 'e.g. 1500'}
+            className="w-full sm:max-w-[220px] min-h-[42px] rounded-xl bg-[#F3F7F5] px-3.5 text-sm font-extrabold text-[#10231D] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0B6B53]/30"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busyKey === 'save_config'}
+              onClick={() => void applyHomeUserCount(parsedTarget, true)}
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#0B6B53] hover:bg-[#085743] disabled:opacity-60 px-4 text-xs font-bold text-white cursor-pointer"
+            >
+              {busyKey === 'save_config' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Check className="h-3.5 w-3.5" />
+              )}
+              <span>{bn ? 'সেট ও সেভ করুন' : 'Set & Save'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={busyKey === 'save_config' || draft.totalUsersDisplayOffset === 0}
+              onClick={() => void applyHomeUserCount(realUsersCount, true)}
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#ECF5F1] hover:bg-[#DFECE6] disabled:opacity-50 px-3.5 text-xs font-bold text-[#0B6B53] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{bn ? 'আসল সংখ্যা' : 'Reset to Real'}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    );
   };
 
   const requestLockOrExit = (action: 'lock' | 'exit') => {
@@ -1527,6 +1642,8 @@ export function AdminPanelModal({
                     </div>
                   </div>
                 </section>
+
+                {renderHomeUserCountCard()}
 
                 {/* All-time Financial Overview Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -2156,6 +2273,8 @@ export function AdminPanelModal({
             {/* ================= 2. ALL USERS ================= */}
             {tab === 'users' && (
               <div className="space-y-4">
+                {renderHomeUserCountCard()}
+
                 <div className="flex flex-col sm:flex-row gap-2.5">
                   <div className="relative flex-1">
                     <Search className="h-4 w-4 text-[#6B8078] absolute left-3.5 top-1/2 -translate-y-1/2" />
