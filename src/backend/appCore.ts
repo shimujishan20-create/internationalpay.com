@@ -135,6 +135,7 @@ const SCHEMA_STATEMENTS: string[] = [
     reward_rate REAL NOT NULL,
     settlement_mins INTEGER NOT NULL,
     verified_merchant TEXT NOT NULL,
+    view_count INTEGER NOT NULL DEFAULT 0,
     enabled INTEGER NOT NULL DEFAULT 1,
     sort_order INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
@@ -489,6 +490,7 @@ function mapPackageRow(row: DbRow) {
     rewardRate: Number(row.reward_rate),
     settlementMins: Number(row.settlement_mins),
     verifiedMerchant: String(row.verified_merchant),
+    viewCount: Math.max(0, Math.round(Number(row.view_count || 0))),
     enabled: Boolean(row.enabled),
     sortOrder: Number(row.sort_order),
     updatedAtMs: Number(row.updated_at),
@@ -687,6 +689,10 @@ function sanitizeConfigInput(raw: Partial<PlatformConfig>): PlatformConfig {
     withdrawEnabled: normalized.withdrawEnabled !== false,
     planPurchaseEnabled: normalized.planPurchaseEnabled !== false,
     dailyCheckInEnabled: normalized.dailyCheckInEnabled !== false,
+    showTotalUsersOnHome: normalized.showTotalUsersOnHome !== false,
+    totalUsersDisplayOffset: Math.round(
+      clampNum(normalized.totalUsersDisplayOffset, 0, 10000000, 0)
+    ),
     defaultLanguage: normalized.defaultLanguage === 'en' ? 'en' : 'bn',
     referralEnabled: Boolean(normalized.referralEnabled),
     referralOfferText: String(normalized.referralOfferText || '').trim().slice(0, 120),
@@ -819,6 +825,11 @@ export function initDatabaseSchema(db: SqlAdapter): void {
   } catch {
     // Column already exists
   }
+  try {
+    db.exec('ALTER TABLE packages ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0');
+  } catch {
+    // Column already exists
+  }
   const now = Date.now();
   try {
     db.run("UPDATE orders SET status = 'cancelled', updated_at = ? WHERE status = 'awaiting_payment'", now);
@@ -842,8 +853,8 @@ export function initDatabaseSchema(db: SqlAdapter): void {
       db.run(
         `INSERT INTO packages (
           id, category, range_key, provider, amount, profit, reward_rate,
-          settlement_mins, verified_merchant, enabled, sort_order, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          settlement_mins, verified_merchant, view_count, enabled, sort_order, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
         offer.id,
         offer.category,
         offer.rangeKey,
@@ -853,6 +864,7 @@ export function initDatabaseSchema(db: SqlAdapter): void {
         offer.rewardRate,
         offer.settlementMins,
         offer.verifiedMerchant,
+        Math.max(0, Math.round(Number(offer.viewCount || 0))),
         idx + 1,
         now
       );
@@ -1702,6 +1714,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         "SELECT COUNT(*) as cnt FROM orders WHERE user_id = ? AND status = 'completed'",
         uid
       );
+      const totalPlatformUsersRow = db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users');
 
       return json(req.headers, 200, {
         profile,
@@ -1715,6 +1728,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         rewards,
         rewardClaims,
         completedOrderCount: Number(completedOrderRow?.cnt || 0),
+        totalPlatformUsers: Number(totalPlatformUsersRow?.cnt || 0),
         teamCount: Number(teamRow?.cnt || 0),
         teamMembers,
       });
@@ -3271,6 +3285,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       );
       const settlementMins = Math.max(1, Math.min(1440, Math.round(Number(body.settlementMins) || 15)));
       const verifiedMerchant = String(body.verifiedMerchant || 'Verified Merchant').trim().slice(0, 60) || 'Verified Merchant';
+      const viewCount = Math.max(0, Math.min(10000000, Math.round(Number(body.viewCount) || 0)));
       const enabled = body.enabled === false ? 0 : 1;
       const sortOrder = Math.max(0, Math.min(10000, Math.round(Number(body.sortOrder) || 0)));
 
@@ -3282,8 +3297,8 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       db.run(
         `INSERT INTO packages (
           id, category, range_key, provider, amount, profit, reward_rate,
-          settlement_mins, verified_merchant, enabled, sort_order, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          settlement_mins, verified_merchant, view_count, enabled, sort_order, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           category = excluded.category,
           range_key = excluded.range_key,
@@ -3293,6 +3308,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
           reward_rate = excluded.reward_rate,
           settlement_mins = excluded.settlement_mins,
           verified_merchant = excluded.verified_merchant,
+          view_count = excluded.view_count,
           enabled = excluded.enabled,
           sort_order = excluded.sort_order,
           updated_at = excluded.updated_at`,
@@ -3305,6 +3321,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         rewardRate,
         settlementMins,
         verifiedMerchant,
+        viewCount,
         enabled,
         sortOrder,
         now
@@ -3330,8 +3347,8 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
           db.run(
             `INSERT OR IGNORE INTO packages (
               id, category, range_key, provider, amount, profit, reward_rate,
-              settlement_mins, verified_merchant, enabled, sort_order, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+              settlement_mins, verified_merchant, view_count, enabled, sort_order, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
             offer.id,
             offer.category,
             offer.rangeKey,
@@ -3341,6 +3358,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
             offer.rewardRate,
             offer.settlementMins,
             offer.verifiedMerchant,
+            Math.max(0, Math.round(Number(offer.viewCount || 0))),
             idx + 1,
             now
           );

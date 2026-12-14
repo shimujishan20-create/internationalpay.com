@@ -167,6 +167,7 @@ function EarningPayApp() {
   const [rewards, setRewards] = useState<PlatformReward[]>([]);
   const [rewardClaims, setRewardClaims] = useState<Record<string, RewardClaimSummary>>({});
   const [completedOrderCount, setCompletedOrderCount] = useState(0);
+  const [totalPlatformUsers, setTotalPlatformUsers] = useState(0);
   const [teamCount, setTeamCount] = useState(0);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
 
@@ -311,6 +312,7 @@ function EarningPayApp() {
     setRewards(data.rewards);
     setRewardClaims(data.rewardClaims);
     setCompletedOrderCount(data.completedOrderCount);
+    setTotalPlatformUsers(data.totalPlatformUsers);
     setTeamCount(data.teamCount);
     setTeamMembers(data.teamMembers);
     if (data.profile.language === 'bn' || data.profile.language === 'en') {
@@ -362,6 +364,7 @@ function EarningPayApp() {
         setRewards([]);
         setRewardClaims({});
         setCompletedOrderCount(0);
+        setTotalPlatformUsers(0);
         setTeamCount(0);
       }
       return;
@@ -1455,6 +1458,7 @@ function EarningPayApp() {
                   platformConfig={platformConfig}
                   lang={lang}
                   pendingReviewCount={pendingReviewCount}
+                  totalPlatformUsers={totalPlatformUsers}
                   onGoBuy={() => setActiveTab('buy')}
                   onOpenRewards={() => setSheet({ type: 'rewards' })}
                   onOpenTeam={() => setSheet({ type: 'team' })}

@@ -57,6 +57,7 @@ export const USDT_OFFERS: UsdtOffer[] = [
     rewardRate: 4.53,
     settlementMins: 15,
     verifiedMerchant: 'Binance',
+    viewCount: 0,
   },
   {
     id: 'task_28',
@@ -79,6 +80,7 @@ export const USDT_OFFERS: UsdtOffer[] = [
     rewardRate: 6.51,
     settlementMins: 15,
     verifiedMerchant: 'Binance',
+    viewCount: 0,
   },
   // USDT Task: 50 - 99
   {
@@ -91,6 +93,7 @@ export const USDT_OFFERS: UsdtOffer[] = [
     rewardRate: 6.5,
     settlementMins: 15,
     verifiedMerchant: 'Binance',
+    viewCount: 0,
   },
   {
     id: 'task_82',
@@ -114,6 +117,7 @@ export const USDT_OFFERS: UsdtOffer[] = [
     rewardRate: 7.5,
     settlementMins: 15,
     verifiedMerchant: 'Binance',
+    viewCount: 0,
   },
   {
     id: 'task_200',

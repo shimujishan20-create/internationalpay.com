@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Copy, Eye } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ORDER_RANGES, USDT_OFFERS } from '../data/catalog';
 import { getT } from '../i18n';
@@ -327,8 +327,8 @@ export function BuyView({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4EFEA] pt-3.5">
-                  <div className="flex items-center gap-4 sm:gap-7">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-t border-[#E4EFEA] pt-3.5">
+                  <div className="flex items-center gap-3.5 sm:gap-5">
                     <div>
                       <p className="font-display text-sm sm:text-base font-extrabold text-[#0C7C64] tabular-nums">
                         +{formatUsd(offer.profit)} USDT
@@ -341,6 +341,14 @@ export function BuyView({
                         {formatUsd(offer.rewardRate)}%
                       </p>
                       <p className="text-[11px] text-[#546E66] mt-0.5">{t.rewardRateLabel}</p>
+                    </div>
+
+                    <div>
+                      <p className="font-display text-sm sm:text-base font-extrabold text-[#0B221D] tabular-nums inline-flex items-center gap-1">
+                        <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#0C7C64] shrink-0" />
+                        <span>{Math.max(0, Math.round(Number(offer.viewCount ?? 0))).toLocaleString('en-US')}</span>
+                      </p>
+                      <p className="text-[11px] text-[#546E66] mt-0.5">{t.viewsLabel}</p>
                     </div>
                   </div>
 

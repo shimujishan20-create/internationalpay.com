@@ -164,6 +164,8 @@ export interface PlatformConfig {
   withdrawEnabled: boolean;
   planPurchaseEnabled: boolean;
   dailyCheckInEnabled: boolean;
+  showTotalUsersOnHome: boolean;
+  totalUsersDisplayOffset: number;
   defaultLanguage: Language;
   referralEnabled: boolean;
   referralOfferText: string;
@@ -201,6 +203,7 @@ export interface PlatformPackage {
   rewardRate: number;
   settlementMins: number;
   verifiedMerchant: string;
+  viewCount: number;
   enabled: boolean;
   sortOrder: number;
   updatedAt?: Timestamp | null;
@@ -376,6 +379,7 @@ export interface UsdtOffer {
   rewardRate: number;
   settlementMins: number;
   verifiedMerchant: string;
+  viewCount?: number;
 }
 
 export const ADMIN_EMAIL = 'shimujishan20@gmail.com';
@@ -599,6 +603,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   withdrawEnabled: true,
   planPurchaseEnabled: true,
   dailyCheckInEnabled: true,
+  showTotalUsersOnHome: true,
+  totalUsersDisplayOffset: 0,
   defaultLanguage: 'bn',
   referralEnabled: true,
   referralOfferText: '',
@@ -719,6 +725,11 @@ export function normalizePlatformConfig(raw?: Partial<PlatformConfig> | null): P
     withdrawEnabled: raw?.withdrawEnabled !== false,
     planPurchaseEnabled: raw?.planPurchaseEnabled !== false,
     dailyCheckInEnabled: raw?.dailyCheckInEnabled !== false,
+    showTotalUsersOnHome: raw?.showTotalUsersOnHome !== false,
+    totalUsersDisplayOffset:
+      typeof raw?.totalUsersDisplayOffset === 'number' && Number.isFinite(raw.totalUsersDisplayOffset)
+        ? Math.max(0, Math.min(10000000, Math.round(raw.totalUsersDisplayOffset)))
+        : 0,
     defaultLanguage: raw?.defaultLanguage === 'en' ? 'en' : 'bn',
     referralEnabled: raw?.referralEnabled !== false,
     referralOfferText: String(raw?.referralOfferText ?? '').trim(),

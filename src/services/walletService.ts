@@ -148,6 +148,7 @@ export interface UserBootstrapData {
   rewards: PlatformReward[];
   rewardClaims: Record<string, RewardClaimSummary>;
   completedOrderCount: number;
+  totalPlatformUsers: number;
   teamCount: number;
   teamMembers: TeamMember[];
 }
@@ -165,6 +166,7 @@ export async function fetchUserBootstrap(): Promise<UserBootstrapData> {
     rewards?: Record<string, unknown>[];
     rewardClaims?: Record<string, RewardClaimSummary>;
     completedOrderCount?: number;
+    totalPlatformUsers?: number;
     teamCount: number;
     teamMembers: Record<string, unknown>[];
   }>('/api/bootstrap');
@@ -185,6 +187,7 @@ export async function fetchUserBootstrap(): Promise<UserBootstrapData> {
     rewards: (raw.rewards ?? []).map((r) => hydrateTimestamps(r) as unknown as PlatformReward),
     rewardClaims: raw.rewardClaims ?? {},
     completedOrderCount: Number(raw.completedOrderCount ?? 0),
+    totalPlatformUsers: Number(raw.totalPlatformUsers ?? 0),
     teamCount: raw.teamCount,
     teamMembers: (raw.teamMembers ?? []).map((r) => hydrateTimestamps(r) as unknown as TeamMember),
   };

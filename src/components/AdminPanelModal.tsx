@@ -202,6 +202,7 @@ function emptyPackageDraft(nextSort: number): Omit<PlatformPackage, 'updatedAt'>
     rewardRate: 5,
     settlementMins: 15,
     verifiedMerchant: 'Binance',
+    viewCount: 0,
     enabled: true,
     sortOrder: nextSort,
   };
@@ -265,6 +266,8 @@ function serializeConfigWithoutTimestamp(cfg: Omit<PlatformConfig, 'updatedAt'>)
     withdrawEnabled: cfg.withdrawEnabled,
     planPurchaseEnabled: cfg.planPurchaseEnabled,
     dailyCheckInEnabled: cfg.dailyCheckInEnabled,
+    showTotalUsersOnHome: cfg.showTotalUsersOnHome,
+    totalUsersDisplayOffset: cfg.totalUsersDisplayOffset,
     defaultLanguage: cfg.defaultLanguage,
     referralEnabled: cfg.referralEnabled,
     referralOfferText: cfg.referralOfferText,
@@ -2725,6 +2728,28 @@ export function AdminPanelModal({
                           className="w-full min-h-[42px] rounded-xl bg-[#F3F7F5] px-3 text-xs font-bold tabular-nums"
                         />
                       </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                          {bn ? 'ভিউ সংখ্যা (Views)' : 'View Count'}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={10000000}
+                          step={1}
+                          value={editingPkg.viewCount ?? 0}
+                          onChange={(e) =>
+                            setEditingPkg({
+                              ...editingPkg,
+                              viewCount: Math.max(
+                                0,
+                                Math.min(10000000, Math.round(Number(e.target.value) || 0))
+                              ),
+                            })
+                          }
+                          className="w-full min-h-[42px] rounded-xl bg-[#F3F7F5] px-3 text-xs font-bold tabular-nums"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2804,9 +2829,15 @@ export function AdminPanelModal({
                               +{formatUsd(pkg.profit)} ({formatUsd(pkg.rewardRate)}%)
                             </span>
                           </p>
-                          <p className="text-[11px] text-[#5A6E67] truncate">
-                            {pkg.category === 'usdt_task' ? 'USDT Task' : 'USDT'} · {pkg.rangeKey} ·{' '}
-                            {pkg.verifiedMerchant}
+                          <p className="text-[11px] text-[#5A6E67] truncate flex items-center gap-1.5">
+                            <span className="truncate">
+                              {pkg.category === 'usdt_task' ? 'USDT Task' : 'USDT'} · {pkg.rangeKey} ·{' '}
+                              {pkg.verifiedMerchant}
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-[#ECF5F1] px-1.5 py-0.5 text-[10px] font-bold text-[#0B6B53] shrink-0 tabular-nums">
+                              <Eye className="h-3 w-3" />
+                              {Math.max(0, Math.round(Number(pkg.viewCount ?? 0))).toLocaleString('en-US')}
+                            </span>
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -5357,6 +5388,13 @@ export function AdminPanelModal({
                             ? 'বন্ধ করলে ইউজাররা দৈনিক ফ্রি বোনাস ক্লেইম করতে পারবে না।'
                             : 'Allow users to claim the daily check-in reward.',
                         },
+                        {
+                          key: 'showTotalUsersOnHome',
+                          title: bn ? 'হোম পেজে মোট ইউজার সংখ্যা' : 'Home Total Users Card',
+                          desc: bn
+                            ? 'হোম পেজে আজকের আয়ের নিচে মোট ইউজার সংখ্যা দেখাবে।'
+                            : 'Show total platform users below Today\'s Income on Home.',
+                        },
                       ] as const
                     ).map((item) => {
                       const active = draft[item.key] !== false;
@@ -5503,6 +5541,31 @@ export function AdminPanelModal({
                         <option value="en">English</option>
                       </select>
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#415750] mb-1">
+                      {bn
+                        ? 'হোম পেজে অতিরিক্ত ইউজার বেস কাউন্ট (০ = শুধু আসল রেজিস্টার্ড ইউজার)'
+                        : 'Home Total Users Base Offset (0 = exact registered count)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10000000}
+                      step={1}
+                      value={draft.totalUsersDisplayOffset}
+                      onChange={(e) =>
+                        setDraft((p) => ({
+                          ...p,
+                          totalUsersDisplayOffset: Math.max(
+                            0,
+                            Math.min(10000000, Math.round(Number(e.target.value) || 0))
+                          ),
+                        }))
+                      }
+                      className="w-full sm:max-w-xs min-h-[42px] rounded-xl bg-[#F3F7F5] px-3.5 text-sm font-bold tabular-nums"
+                    />
                   </div>
 
                   <button
