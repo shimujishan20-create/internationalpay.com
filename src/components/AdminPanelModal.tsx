@@ -664,9 +664,9 @@ export function AdminPanelModal({
     },
     {
       key: 'controls',
-      label: bn ? 'ফিচার ও সীমা' : 'Site Controls',
-      shortLabel: bn ? 'কন্ট্রোল' : 'Controls',
-      desc: bn ? 'ফিচার সুইচ, লিমিট ও টেলিগ্রাম' : 'Feature switches, limits & Telegram',
+      label: bn ? 'সাইট কন্ট্রোলস' : 'Site Controls',
+      shortLabel: bn ? 'কন্ট্রোলস' : 'Controls',
+      desc: bn ? 'ফিচার সুইচ, মোট ইউজার, সীমা ও টেলিগ্রাম' : 'Feature switches, total users, limits & Telegram',
       icon: SlidersHorizontal,
     },
     {
