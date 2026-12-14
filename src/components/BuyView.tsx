@@ -7,6 +7,7 @@ import { ApiError } from '../services/apiClient';
 import {
   DEFAULT_PAYMENT_METHODS_CONFIG,
   DEFAULT_PLATFORM_CONFIG,
+  deriveRangeKey,
   formatUsd,
   roundMoney,
   VALIDATION_LIMITS,
@@ -66,13 +67,13 @@ export function BuyView({
   const taskOffers = useMemo(
     () =>
       sourceOffers
-        .filter(
-          (o) =>
-            o.category === 'usdt_task' &&
-            (selectedRange === '10-49'
-              ? o.rangeKey === '10-49' || o.rangeKey === '1-9'
-              : o.rangeKey === selectedRange)
-        )
+        .filter((o) => {
+          if (o.category !== 'usdt_task') return false;
+          const rk = o.rangeKey || deriveRangeKey(o.amount);
+          return selectedRange === '10-49'
+            ? rk === '10-49' || rk === '1-9'
+            : rk === selectedRange;
+        })
         .sort((a, b) => a.amount - b.amount),
     [sourceOffers, selectedRange]
   );
@@ -248,7 +249,12 @@ export function BuyView({
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setCategory(item.key)}
+                onClick={() => {
+                  setCategory(item.key);
+                  if (item.key === 'usdt_task') {
+                    setSelectedRange(ORDER_RANGES[0].key);
+                  }
+                }}
                 className={`relative min-h-[44px] rounded-xl text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   active ? 'text-white' : 'text-[#233E36] hover:text-[#064C3F]'
                 }`}
