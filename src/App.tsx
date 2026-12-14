@@ -535,10 +535,17 @@ function EarningPayApp() {
     }
   };
 
-  const activeOffers = useMemo(
-    () => (packages.length > 0 ? packages.filter((p) => p.enabled) : USDT_OFFERS),
-    [packages]
-  );
+  const activeOffers = useMemo(() => {
+    const hasDbTask = packages.some((p) => p.category === 'usdt_task');
+    const taskList = hasDbTask
+      ? packages.filter((p) => p.category === 'usdt_task' && p.enabled)
+      : USDT_OFFERS.filter((o) => o.category === 'usdt_task');
+    const hasDbDirect = packages.some((p) => p.category === 'usdt');
+    const directList = hasDbDirect
+      ? packages.filter((p) => p.category === 'usdt' && p.enabled)
+      : USDT_OFFERS.filter((o) => o.category === 'usdt');
+    return [...taskList, ...directList];
+  }, [packages]);
 
   const availableRewardCount = useMemo(() => {
     if (!profile) return 0;

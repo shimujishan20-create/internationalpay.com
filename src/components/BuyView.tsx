@@ -60,7 +60,7 @@ export function BuyView({
   const bn = lang === 'bn';
   const [category, setCategory] = useState<OrderCategory>('usdt_task');
 
-  const [selectedRange, setSelectedRange] = useState<string>('all');
+  const [selectedRange, setSelectedRange] = useState<string>(ORDER_RANGES[0].key);
 
   const sourceOffers = offers.length > 0 ? offers : USDT_OFFERS;
   const taskOffers = useMemo(
@@ -69,7 +69,9 @@ export function BuyView({
         .filter(
           (o) =>
             o.category === 'usdt_task' &&
-            (selectedRange === 'all' || o.rangeKey === selectedRange)
+            (selectedRange === '10-49'
+              ? o.rangeKey === '10-49' || o.rangeKey === '1-9'
+              : o.rangeKey === selectedRange)
         )
         .sort((a, b) => a.amount - b.amount),
     [sourceOffers, selectedRange]
@@ -276,7 +278,7 @@ export function BuyView({
                 <button
                   key={r.key}
                   type="button"
-                  onClick={() => setSelectedRange((prev) => (prev === r.key ? 'all' : r.key))}
+                  onClick={() => setSelectedRange(r.key)}
                   className={`min-h-[38px] px-4 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-[#064C3F] text-white shadow-xs'
@@ -307,7 +309,7 @@ export function BuyView({
                 : 'No active packages in this range right now.'}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 gap-3">
             {taskOffers.map((offer, idx) => (
               <motion.article
                 key={`usdt_task-${offer.id}`}

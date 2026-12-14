@@ -191,11 +191,14 @@ interface AdminPanelModalProps {
   onDeleteSupportThread: (targetUid: string) => Promise<void>;
 }
 
-function emptyPackageDraft(nextSort: number): Omit<PlatformPackage, 'updatedAt'> {
+function emptyPackageDraft(
+  nextSort: number,
+  category: OrderCategory = 'usdt_task'
+): Omit<PlatformPackage, 'updatedAt'> {
   return {
     id: '',
-    category: 'usdt_task',
-    rangeKey: '1-9',
+    category,
+    rangeKey: '10-49',
     provider: 'Binance',
     amount: 10,
     profit: 0.5,
@@ -378,7 +381,7 @@ export function AdminPanelModal({
   const [confirmDeleteChatUid, setConfirmDeleteChatUid] = useState<string | null>(null);
 
   // Packages state
-  const [pkgCategoryFilter, setPkgCategoryFilter] = useState<'all' | OrderCategory>('all');
+  const [pkgCategoryFilter, setPkgCategoryFilter] = useState<OrderCategory>('usdt_task');
   const [editingPkg, setEditingPkg] = useState<Omit<PlatformPackage, 'updatedAt'> | null>(null);
 
   // Rewards state
@@ -525,9 +528,9 @@ export function AdminPanelModal({
   );
 
   const visiblePackages = useMemo(() => {
-    const sorted = [...packages].sort((a, b) => a.sortOrder - b.sortOrder || a.amount - b.amount);
-    if (pkgCategoryFilter === 'all') return sorted;
-    return sorted.filter((p) => p.category === pkgCategoryFilter);
+    return [...packages]
+      .filter((p) => p.category === pkgCategoryFilter)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.amount - b.amount);
   }, [packages, pkgCategoryFilter]);
 
   const userMapByCode = useMemo(() => {
@@ -2622,7 +2625,7 @@ export function AdminPanelModal({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex items-center gap-1.5">
-                    {(['all', 'usdt_task', 'usdt'] as const).map((cat) => (
+                    {(['usdt_task', 'usdt'] as const).map((cat) => (
                       <button
                         key={cat}
                         type="button"
@@ -2633,19 +2636,13 @@ export function AdminPanelModal({
                             : 'bg-white text-[#415750] border border-[#E3EEE9]'
                         }`}
                       >
-                        {cat === 'all'
-                          ? bn
-                            ? 'সব'
-                            : 'All'
-                          : cat === 'usdt_task'
-                          ? 'USDT Task'
-                          : 'USDT'}
+                        {cat === 'usdt_task' ? 'USDT Task' : 'USDT'}
                       </button>
                     ))}
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {packages.length === 0 && (
+                    {!packages.some((p) => p.category === 'usdt_task') && (
                       <button
                         type="button"
                         disabled={busyKey === 'seed_pkgs'}
@@ -2660,7 +2657,9 @@ export function AdminPanelModal({
                     )}
                     <button
                       type="button"
-                      onClick={() => setEditingPkg(emptyPackageDraft(packages.length + 1))}
+                      onClick={() =>
+                        setEditingPkg(emptyPackageDraft(packages.length + 1, pkgCategoryFilter))
+                      }
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0B6B53] hover:bg-[#085743] px-4 text-xs font-bold text-white cursor-pointer"
                     >
                       <Plus className="h-4 w-4" />
@@ -2919,17 +2918,21 @@ export function AdminPanelModal({
                   </div>
                 )}
 
-                {packages.length === 0 ? (
+                {visiblePackages.length === 0 ? (
                   <div className="rounded-2xl bg-white p-8 text-center space-y-2 border border-[#E3EEE9]">
                     <p className="text-sm font-bold text-[#10231D]">
-                      {bn
-                        ? 'বর্তমানে বিল্ট-ইন ডিফল্ট প্যাকেজ দেখানো হচ্ছে।'
-                        : 'Built-in default packages are currently displayed.'}
+                      {pkgCategoryFilter === 'usdt_task'
+                        ? bn
+                          ? 'USDT Task বিভাগে এখনো কাস্টম প্যাকেজ নেই (ডিফল্ট প্যাকেজ চালু আছে)।'
+                          : 'No custom USDT Task packages saved yet (built-in defaults are active).'
+                        : bn
+                        ? 'USDT বিভাগে কোনো প্যাকেজ নেই।'
+                        : 'No USDT packages saved yet.'}
                     </p>
                     <p className="text-xs text-[#5A6E67]">
                       {bn
-                        ? 'যেকোনো প্যাকেজ এডিট বা মুছতে উপরের "ডিফল্ট প্যাকেজ লোড করুন" বা "+ নতুন প্যাকেজ" চাপুন।'
-                        : 'Click "Load Default Packages" or "Add Package" above to customize live packages.'}
+                        ? 'প্যাকেজ এডিট বা যুক্ত করতে উপরের "ডিফল্ট প্যাকেজ লোড করুন" অথবা "+ নতুন প্যাকেজ" চাপুন।'
+                        : 'Click "Load Default Packages" or "+ Add Package" above to manage packages.'}
                     </p>
                   </div>
                 ) : (
