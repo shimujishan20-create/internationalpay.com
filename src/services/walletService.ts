@@ -374,8 +374,11 @@ export async function adminLoginVault(username: string, password: string): Promi
     });
     if (data.token) setMemoryAdminToken(data.token);
     return Boolean(data.ok);
-  } catch {
-    return false;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      return false;
+    }
+    throw err;
   }
 }
 

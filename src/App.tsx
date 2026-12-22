@@ -173,6 +173,7 @@ function EarningPayApp() {
 
   // Standalone /admin state
   const [adminStatusLoaded, setAdminStatusLoaded] = useState(false);
+  const [adminStatusError, setAdminStatusError] = useState<string | null>(null);
   const [adminNeedsSetup, setAdminNeedsSetup] = useState(false);
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
   const [adminCurrentUid, setAdminCurrentUid] = useState('vault_owner');
@@ -414,38 +415,42 @@ function EarningPayApp() {
     setAdminAuthenticated(true);
   }, []);
 
+  const checkAdminAuthStatus = useCallback(async () => {
+    setAdminStatusLoaded(false);
+    setAdminStatusError(null);
+    try {
+      const status = await fetchAdminAuthStatus();
+      setAdminNeedsSetup(status.needsSetup);
+      setAdminAuthenticated(status.authenticated);
+      setAdminActorLabel(status.actorLabel);
+      setAdminVault(
+        status.needsSetup
+          ? null
+          : status.vault ?? {
+              username: '',
+              updatedBy: '',
+              updatedAt: null,
+              envManaged: status.envManaged,
+            }
+      );
+      if (status.authenticated) {
+        await loadAdminBootstrap();
+      }
+    } catch {
+      setAdminStatusError(
+        lang === 'bn'
+          ? 'সার্ভার থেকে অ্যাডমিন স্ট্যাটাস লোড করা যায়নি। পুনরায় চেষ্টা করুন।'
+          : 'Could not verify admin status from the server. Please retry.'
+      );
+    } finally {
+      setAdminStatusLoaded(true);
+    }
+  }, [lang, loadAdminBootstrap]);
+
   useEffect(() => {
     if (!isAdminRoute) return;
-    let cancelled = false;
-    setAdminStatusLoaded(false);
-    void fetchAdminAuthStatus()
-      .then(async (status) => {
-        if (cancelled) return;
-        setAdminNeedsSetup(status.needsSetup);
-        setAdminAuthenticated(status.authenticated);
-        setAdminActorLabel(status.actorLabel);
-        setAdminVault(
-          status.needsSetup
-            ? null
-            : status.vault ?? {
-                username: '',
-                updatedBy: '',
-                updatedAt: null,
-                envManaged: status.envManaged,
-              }
-        );
-        if (status.authenticated) {
-          await loadAdminBootstrap();
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setAdminStatusLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAdminRoute, loadAdminBootstrap]);
+    void checkAdminAuthStatus();
+  }, [isAdminRoute, checkAdminAuthStatus]);
 
   // Gentle auto-refresh for admin panel when idle & open
   useEffect(() => {
@@ -862,6 +867,8 @@ function EarningPayApp() {
             }
             vault={adminNeedsSetup ? null : adminVault}
             vaultLoaded={adminStatusLoaded}
+            loadError={adminStatusError}
+            onRetryLoad={() => void checkAdminAuthStatus()}
             onSetupVault={async (username, password) => {
               await adminSetupVault(username, password);
               await loadAdminBootstrap();

@@ -52,7 +52,8 @@ export interface ApiOutgoingResponse {
 const USER_COOKIE_NAME = 'iep_session';
 const ADMIN_COOKIE_NAME = 'iep_admin_session';
 const USER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const ADMIN_COOKIE_MAX_AGE_SEC = 400 * 24 * 60 * 60; // Max browser-allowed cookie lifetime (RFC 6265bis)
+const ADMIN_SESSION_EXPIRES_AT_MS = 4_102_444_800_000; // 2100-01-01 UTC (lifetime DB session)
 const OTP_TTL_MS = 10 * 60 * 1000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,40}$/;
@@ -409,12 +410,14 @@ function buildSetCookieHeader(
   maxAgeSec: number,
   secureCrossSite = true
 ): string {
+  const safeMaxAge =
+    maxAgeSec <= 0 ? 0 : Math.min(Math.floor(maxAgeSec), ADMIN_COOKIE_MAX_AGE_SEC);
   if (!secureCrossSite) {
     return [
       `${name}=${encodeURIComponent(token)}`,
       'Path=/',
       'HttpOnly',
-      `Max-Age=${maxAgeSec}`,
+      `Max-Age=${safeMaxAge}`,
       'SameSite=Lax',
     ].join('; ');
   }
@@ -422,7 +425,7 @@ function buildSetCookieHeader(
     `${name}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
-    `Max-Age=${maxAgeSec}`,
+    `Max-Age=${safeMaxAge}`,
     'SameSite=None',
     'Secure',
     'Partitioned',
@@ -1118,8 +1121,8 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
 
   async function createSession(scope: 'user' | 'admin', userId: string, actorLabel: string): Promise<string> {
     const raw = bytesToBase64Url(randomBytes(32));
-    const ttl = scope === 'admin' ? ADMIN_SESSION_TTL_MS : USER_SESSION_TTL_MS;
     const now = Date.now();
+    const expiresAt = scope === 'admin' ? ADMIN_SESSION_EXPIRES_AT_MS : now + USER_SESSION_TTL_MS;
     const tokenHash = await sha256Hex(raw);
     db.run(
       'INSERT INTO sessions (token_hash, scope, user_id, actor_label, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1127,7 +1130,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       scope,
       userId,
       actorLabel,
-      now + ttl,
+      expiresAt,
       now
     );
     return raw;
@@ -1150,7 +1153,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       tokenHash
     );
     if (!row || row.scope !== scope) return null;
-    if (Number(row.expires_at) <= Date.now()) {
+    if (scope !== 'admin' && Number(row.expires_at) <= Date.now()) {
       db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
       return null;
     }
@@ -2608,26 +2611,39 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         'SELECT username, updated_by, updated_at FROM admin_vault WHERE id = ?',
         'vault'
       );
-      const session = await lookupSession(getAdminToken(req.headers), 'admin');
-      const needsSetup = !envManaged && !vaultRow;
-      return json(req.headers, 200, {
-        needsSetup,
-        authenticated: Boolean(session),
-        envManaged,
-        actorLabel: session?.actorLabel || '',
-        vault: session
-          ? envManaged
-            ? { username: getEnvAdminUsername(), updatedBy: 'Environment Secret', updatedAtMs: null, envManaged: true }
-            : vaultRow
-            ? {
-                username: String(vaultRow.username),
-                updatedBy: String(vaultRow.updated_by),
-                updatedAtMs: Number(vaultRow.updated_at),
-                envManaged: false,
-              }
-            : null
-          : null,
-      });
+      const adminToken = getAdminToken(req.headers);
+      const session = await lookupSession(adminToken, 'admin');
+      const hasAdminUser = Boolean(
+        db.get('SELECT uid FROM users WHERE is_admin = 1 AND email_verified = 1 LIMIT 1')
+      );
+      const needsSetup = !envManaged && !vaultRow && !hasAdminUser;
+      const refreshCookies =
+        session && adminToken
+          ? [buildSetCookieHeader(ADMIN_COOKIE_NAME, adminToken, ADMIN_COOKIE_MAX_AGE_SEC)]
+          : [];
+      return json(
+        req.headers,
+        200,
+        {
+          needsSetup,
+          authenticated: Boolean(session),
+          envManaged,
+          actorLabel: session?.actorLabel || '',
+          vault: session
+            ? envManaged
+              ? { username: getEnvAdminUsername(), updatedBy: 'Environment Secret', updatedAtMs: null, envManaged: true }
+              : vaultRow
+              ? {
+                  username: String(vaultRow.username),
+                  updatedBy: String(vaultRow.updated_by),
+                  updatedAtMs: Number(vaultRow.updated_at),
+                  envManaged: false,
+                }
+              : null
+            : null,
+        },
+        refreshCookies
+      );
     }
 
     if (method === 'POST' && path === '/api/admin/auth/setup') {
@@ -2654,7 +2670,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
           );
         });
         const token = await createSession('admin', 'vault_owner', username);
-        const cookie = buildSetCookieHeader(ADMIN_COOKIE_NAME, token, Math.floor(ADMIN_SESSION_TTL_MS / 1000));
+        const cookie = buildSetCookieHeader(ADMIN_COOKIE_NAME, token, ADMIN_COOKIE_MAX_AGE_SEC);
         return json(req.headers, 201, { ok: true, token, username }, [cookie]);
       } catch (err) {
         if (err instanceof Error && err.message === 'ALREADY_CONFIGURED') {
@@ -2677,7 +2693,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         if (timingSafeEqualStr(identifier.toLowerCase(), envUser) && timingSafeEqualStr(password, envPass)) {
           rateBuckets.delete(`admin_login:${req.ip}`);
           const token = await createSession('admin', 'vault_owner', getEnvAdminUsername());
-          const cookie = buildSetCookieHeader(ADMIN_COOKIE_NAME, token, Math.floor(ADMIN_SESSION_TTL_MS / 1000));
+          const cookie = buildSetCookieHeader(ADMIN_COOKIE_NAME, token, ADMIN_COOKIE_MAX_AGE_SEC);
           return json(req.headers, 200, { ok: true, token, username: getEnvAdminUsername() }, [cookie]);
         }
       } else {
@@ -2694,7 +2710,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         ) {
           rateBuckets.delete(`admin_login:${req.ip}`);
           const token = await createSession('admin', 'vault_owner', String(vault.username));
-          const cookie = buildSetCookieHeader(ADMIN_COOKIE_NAME, token, Math.floor(ADMIN_SESSION_TTL_MS / 1000));
+          const cookie = buildSetCookieHeader(ADMIN_COOKIE_NAME, token, ADMIN_COOKIE_MAX_AGE_SEC);
           return json(req.headers, 200, { ok: true, token, username: String(vault.username) }, [cookie]);
         }
       }
@@ -2715,7 +2731,7 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         ) {
           rateBuckets.delete(`admin_login:${req.ip}`);
           const token = await createSession('admin', String(userRow.uid), String(userRow.email));
-          const cookie = buildSetCookieHeader(ADMIN_COOKIE_NAME, token, Math.floor(ADMIN_SESSION_TTL_MS / 1000));
+          const cookie = buildSetCookieHeader(ADMIN_COOKIE_NAME, token, ADMIN_COOKIE_MAX_AGE_SEC);
           return json(req.headers, 200, { ok: true, token, username: String(userRow.email) }, [cookie]);
         }
       }
@@ -2976,32 +2992,41 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         'SELECT username, updated_by, updated_at FROM admin_vault WHERE id = ?',
         'vault'
       );
-      return json(req.headers, 200, {
-        currentUid: adminAuth.userId,
-        adminEmail: adminAuth.actorLabel,
-        primaryAdminEmail,
-        adminVault: envManaged
-          ? { username: getEnvAdminUsername(), updatedBy: 'Environment Secret', updatedAtMs: null, envManaged: true }
-          : vaultRow
-          ? {
-              username: String(vaultRow.username),
-              updatedBy: String(vaultRow.updated_by),
-              updatedAtMs: Number(vaultRow.updated_at),
-              envManaged: false,
-            }
-          : null,
-        adminMembers,
-        reviews,
-        users,
-        packages,
-        rewards,
-        notifications,
-        supportThreads,
-        transactions,
-        orders,
-        analytics,
-        config,
-      });
+      const adminToken = getAdminToken(req.headers);
+      const refreshCookies = adminToken
+        ? [buildSetCookieHeader(ADMIN_COOKIE_NAME, adminToken, ADMIN_COOKIE_MAX_AGE_SEC)]
+        : [];
+      return json(
+        req.headers,
+        200,
+        {
+          currentUid: adminAuth.userId,
+          adminEmail: adminAuth.actorLabel,
+          primaryAdminEmail,
+          adminVault: envManaged
+            ? { username: getEnvAdminUsername(), updatedBy: 'Environment Secret', updatedAtMs: null, envManaged: true }
+            : vaultRow
+            ? {
+                username: String(vaultRow.username),
+                updatedBy: String(vaultRow.updated_by),
+                updatedAtMs: Number(vaultRow.updated_at),
+                envManaged: false,
+              }
+            : null,
+          adminMembers,
+          reviews,
+          users,
+          packages,
+          rewards,
+          notifications,
+          supportThreads,
+          transactions,
+          orders,
+          analytics,
+          config,
+        },
+        refreshCookies
+      );
     }
 
     const resolveMatch = /^\/api\/admin\/reviews\/([^/]+)\/resolve$/.exec(path);

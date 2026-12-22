@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/wrangler.schema.json",
-  "name": "jinternationalpay",
+  "name": "internationalpay-com",
   "main": "src/worker.ts",
   "compatibility_date": "2026-03-01",
   "compatibility_flags": ["nodejs_compat"],

@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
+import { ApiError } from '../services/apiClient';
 import type { AdminVaultRecord, Language } from '../types';
 import { HeroPattern2D } from './AmbientBackdrop2D';
 import { MuktaEmblem } from './Illustrations';
@@ -15,6 +16,8 @@ interface AdminAccessGateProps {
   adminEmail: string;
   vault: AdminVaultRecord | null;
   vaultLoaded: boolean;
+  loadError?: string | null;
+  onRetryLoad?: () => void;
   onSetupVault: (username: string, password: string) => Promise<void>;
   onVerifyVault: (username: string, password: string) => Promise<boolean>;
   onUnlocked: () => void;
@@ -32,12 +35,16 @@ export function AdminAccessGate({
   adminEmail,
   vault,
   vaultLoaded,
+  loadError,
+  onRetryLoad,
   onSetupVault,
   onVerifyVault,
   onUnlocked,
 }: AdminAccessGateProps) {
   const bn = lang === 'bn';
-  const isFirstRun = vaultLoaded && vault === null;
+  const [forceLoginMode, setForceLoginMode] = useState(false);
+  const needsServerSetup = vaultLoaded && !loadError && vault === null;
+  const isFirstRun = needsServerSetup && !forceLoginMode;
 
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
@@ -112,12 +119,22 @@ export function AdminAccessGate({
         setPassword('');
         setConfirmPassword('');
         onUnlocked();
-      } catch {
-        setError(
-          bn
-            ? 'অ্যাডমিন অ্যাক্সেস সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।'
-            : 'Could not save admin credentials. Please try again.'
-        );
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'ALREADY_CONFIGURED') {
+          setForceLoginMode(true);
+          setConfirmPassword('');
+          setError(
+            bn
+              ? 'অ্যাডমিন অ্যাকাউন্ট আগেই সেটআপ করা আছে। অনুগ্রহ করে লগইন করুন।'
+              : 'Admin credentials are already configured. Please sign in.'
+          );
+        } else {
+          setError(
+            bn
+              ? 'অ্যাডমিন অ্যাক্সেস সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।'
+              : 'Could not save admin credentials. Please try again.'
+          );
+        }
       } finally {
         setSubmitting(false);
       }
@@ -156,6 +173,22 @@ export function AdminAccessGate({
               : 'Incorrect admin username or password.'
           );
         }
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        const waitSec = Math.max(5, err.retryAfterSec || 30);
+        setLockedUntilMs(Date.now() + waitSec * 1000);
+        setError(
+          bn
+            ? `অনেকবার চেষ্টা করা হয়েছে। অনুগ্রহ করে ${waitSec} সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।`
+            : `Too many login attempts. Please wait ${waitSec} seconds before trying again.`
+        );
+      } else {
+        setError(
+          bn
+            ? 'সার্ভারের সাথে সংযোগ করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+            : 'Could not reach the server. Please try again in a moment.'
+        );
       }
     } finally {
       setSubmitting(false);
@@ -222,6 +255,24 @@ export function AdminAccessGate({
           {!vaultLoaded ? (
             <div className="py-10 text-center text-sm font-semibold text-[#4B645C]">
               {bn ? 'নিরাপত্তা সেটিংস লোড হচ্ছে...' : 'Loading security configuration...'}
+            </div>
+          ) : loadError ? (
+            <div className="space-y-4 py-4 text-center">
+              <div
+                role="alert"
+                className="rounded-2xl bg-[#FEF2F2] border border-[#FECACA] px-4 py-3 text-xs font-semibold text-[#991B1B] leading-relaxed"
+              >
+                {loadError}
+              </div>
+              {onRetryLoad && (
+                <button
+                  type="button"
+                  onClick={onRetryLoad}
+                  className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-[#053E34] to-[#0E7E66] text-sm font-extrabold text-white shadow-md cursor-pointer"
+                >
+                  {bn ? 'পুনরায় চেষ্টা করুন' : 'Retry'}
+                </button>
+              )}
             </div>
           ) : (
             <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
@@ -365,6 +416,28 @@ export function AdminAccessGate({
                     : 'Unlock Admin Panel'}
                 </span>
               </button>
+
+              {needsServerSetup && (
+                <div className="text-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForceLoginMode((prev) => !prev);
+                      setError(null);
+                      setConfirmPassword('');
+                    }}
+                    className="text-xs font-bold text-[#064C3F] hover:underline cursor-pointer"
+                  >
+                    {forceLoginMode
+                      ? bn
+                        ? 'নতুন অ্যাডমিন সেটআপ ফর্মে ফিরুন'
+                        : 'Back to first-time setup'
+                      : bn
+                      ? 'আগের অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন'
+                      : 'Already have an admin account? Sign in'}
+                  </button>
+                </div>
+              )}
             </form>
           )}
         </div>
