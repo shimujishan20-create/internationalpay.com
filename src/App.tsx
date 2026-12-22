@@ -420,9 +420,12 @@ function EarningPayApp() {
     setAdminStatusError(null);
     try {
       const status = await fetchAdminAuthStatus();
+      if (typeof status.needsSetup !== 'boolean' || typeof status.authenticated !== 'boolean') {
+        throw new ApiError(502, 'INVALID_API_RESPONSE', 'Server returned non-API response.');
+      }
       setAdminNeedsSetup(status.needsSetup);
       setAdminAuthenticated(status.authenticated);
-      setAdminActorLabel(status.actorLabel);
+      setAdminActorLabel(status.actorLabel || '');
       setAdminVault(
         status.needsSetup
           ? null
@@ -430,17 +433,30 @@ function EarningPayApp() {
               username: '',
               updatedBy: '',
               updatedAt: null,
-              envManaged: status.envManaged,
+              envManaged: Boolean(status.envManaged),
             }
       );
       if (status.authenticated) {
-        await loadAdminBootstrap();
+        try {
+          await loadAdminBootstrap();
+        } catch (bootErr) {
+          if (bootErr instanceof ApiError && bootErr.status === 401) {
+            setAdminAuthenticated(false);
+            setAdminActorLabel('');
+          } else {
+            throw bootErr;
+          }
+        }
       }
-    } catch {
+    } catch (err) {
+      const detail =
+        err instanceof ApiError
+          ? ` (${err.status}${err.code ? ` ${err.code}` : ''})`
+          : ' (NETWORK_ERROR)';
       setAdminStatusError(
         lang === 'bn'
-          ? 'সার্ভার থেকে অ্যাডমিন স্ট্যাটাস লোড করা যায়নি। পুনরায় চেষ্টা করুন।'
-          : 'Could not verify admin status from the server. Please retry.'
+          ? `সার্ভার থেকে অ্যাডমিন স্ট্যাটাস লোড করা যায়নি${detail}। পুনরায় চেষ্টা করুন।`
+          : `Could not verify admin status from the server${detail}. Please retry.`
       );
     } finally {
       setAdminStatusLoaded(true);

@@ -134,7 +134,8 @@ export class EarningPayDatabase extends DurableObject<Env> {
         status: out.status,
         headers: responseHeaders,
       });
-    } catch {
+    } catch (err) {
+      console.error('[EarningPayDatabase] Unhandled API error:', err);
       return new Response(JSON.stringify({ code: 'SERVER_ERROR', message: 'Unexpected server error.' }), {
         status: 500,
         headers: { 'Content-Type': 'application/json; charset=utf-8' },

@@ -2613,9 +2613,14 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       );
       const adminToken = getAdminToken(req.headers);
       const session = await lookupSession(adminToken, 'admin');
-      const hasAdminUser = Boolean(
-        db.get('SELECT uid FROM users WHERE is_admin = 1 AND email_verified = 1 LIMIT 1')
-      );
+      let hasAdminUser = false;
+      try {
+        hasAdminUser = Boolean(
+          db.get('SELECT uid FROM users WHERE is_admin = 1 AND email_verified = 1 LIMIT 1')
+        );
+      } catch {
+        hasAdminUser = false;
+      }
       const needsSetup = !envManaged && !vaultRow && !hasAdminUser;
       const refreshCookies =
         session && adminToken
