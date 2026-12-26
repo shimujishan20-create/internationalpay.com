@@ -451,7 +451,9 @@ function EarningPayApp() {
     } catch (err) {
       const detail =
         err instanceof ApiError
-          ? ` (${err.status}${err.code ? ` ${err.code}` : ''})`
+          ? ` (${err.status}${err.code ? ` ${err.code}` : ''}${
+              err.message && err.message !== err.code ? ` — ${err.message}` : ''
+            })`
           : ' (NETWORK_ERROR)';
       setAdminStatusError(
         lang === 'bn'

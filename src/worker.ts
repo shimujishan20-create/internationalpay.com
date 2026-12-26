@@ -19,26 +19,40 @@ export interface Env {
   CORS_ORIGIN?: string;
 }
 
+function formatSafeErrorReason(err: unknown): string {
+  if (!(err instanceof Error)) return 'UNKNOWN';
+  const name = (err.name || 'Error').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 24);
+  const msg = (err.message || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/(bearer|token|secret|password|key)=?[^\s,;]+/gi, '[redacted]')
+    .trim()
+    .slice(0, 90);
+  return msg ? `${name}: ${msg}` : name;
+}
+
 export class EarningPayDatabase extends DurableObject<Env> {
   private readonly adapter: SqlAdapter;
   private engines = new Map<boolean, ReturnType<typeof createApiEngine>>();
+  private schemaReady = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const sql = this.ctx.storage.sql;
+    const cleanParams = (params: SqlValue[]) =>
+      params.map((p) => (p === undefined ? null : p));
     this.adapter = {
       exec: (query: string) => {
         sql.exec(query);
       },
       get: <T = DbRow>(query: string, ...params: SqlValue[]): T | undefined => {
-        const rows = sql.exec(query, ...params).toArray();
+        const rows = sql.exec(query, ...cleanParams(params)).toArray();
         return rows[0] as T | undefined;
       },
       all: <T = DbRow>(query: string, ...params: SqlValue[]): T[] => {
-        return sql.exec(query, ...params).toArray() as T[];
+        return sql.exec(query, ...cleanParams(params)).toArray() as T[];
       },
       run: (query: string, ...params: SqlValue[]) => {
-        sql.exec(query, ...params);
+        sql.exec(query, ...cleanParams(params));
       },
       transaction: <T>(fn: () => T): T => {
         return this.ctx.storage.transactionSync(fn);
@@ -46,8 +60,20 @@ export class EarningPayDatabase extends DurableObject<Env> {
     };
 
     this.ctx.blockConcurrencyWhile(async () => {
-      initDatabaseSchema(this.adapter);
+      try {
+        initDatabaseSchema(this.adapter);
+        this.schemaReady = true;
+      } catch (err) {
+        console.error('[EarningPayDatabase] Initial schema setup warning:', err);
+        this.schemaReady = false;
+      }
     });
+  }
+
+  private ensureSchema(): void {
+    if (this.schemaReady) return;
+    initDatabaseSchema(this.adapter);
+    this.schemaReady = true;
   }
 
   private getEngine(isProd: boolean): ReturnType<typeof createApiEngine> {
@@ -68,6 +94,7 @@ export class EarningPayDatabase extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     try {
+      this.ensureSchema();
       const url = new URL(request.url);
       const hostname = url.hostname.toLowerCase();
       const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1';
@@ -125,7 +152,7 @@ export class EarningPayDatabase extends DurableObject<Env> {
           for (const item of v) {
             responseHeaders.append(k, item);
           }
-        } else {
+        } else if (typeof v === 'string') {
           responseHeaders.set(k, v);
         }
       }
@@ -136,22 +163,51 @@ export class EarningPayDatabase extends DurableObject<Env> {
       });
     } catch (err) {
       console.error('[EarningPayDatabase] Unhandled API error:', err);
-      return new Response(JSON.stringify({ code: 'SERVER_ERROR', message: 'Unexpected server error.' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      });
+      return new Response(
+        JSON.stringify({
+          code: 'SERVER_ERROR',
+          message: formatSafeErrorReason(err),
+        }),
+        {
+          status: 500,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        }
+      );
     }
   }
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) {
-      const id = env.EARNINGPAY_DB.idFromName('main');
-      const stub = env.EARNINGPAY_DB.get(id);
-      return stub.fetch(request);
+    try {
+      const url = new URL(request.url);
+      if (url.pathname.startsWith('/api/')) {
+        if (!env.EARNINGPAY_DB) {
+          return new Response(
+            JSON.stringify({ code: 'SERVER_ERROR', message: 'Missing EARNINGPAY_DB binding' }),
+            {
+              status: 500,
+              headers: { 'Content-Type': 'application/json; charset=utf-8' },
+            }
+          );
+        }
+        const id = env.EARNINGPAY_DB.idFromName('main');
+        const stub = env.EARNINGPAY_DB.get(id);
+        return await stub.fetch(request);
+      }
+      return await env.ASSETS.fetch(request);
+    } catch (err) {
+      console.error('[Worker] Top-level fetch error:', err);
+      return new Response(
+        JSON.stringify({
+          code: 'SERVER_ERROR',
+          message: formatSafeErrorReason(err),
+        }),
+        {
+          status: 500,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        }
+      );
     }
-    return env.ASSETS.fetch(request);
   },
 };

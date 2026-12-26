@@ -14,7 +14,25 @@ import {
 
 dotenv.config();
 
-const PORT = Number(process.env.PORT || 3000);
+function resolvePort(): number {
+  const portFlagIdx = process.argv.indexOf('--port');
+  if (portFlagIdx !== -1 && process.argv[portFlagIdx + 1]) {
+    const parsed = Number(process.argv[portFlagIdx + 1]);
+    if (Number.isInteger(parsed) && parsed > 0) return parsed;
+  }
+  const envPort = Number(process.env.PORT || 0);
+  const nginxPort = Number(process.env.NGINX_PORT || 0);
+  if (Number.isInteger(envPort) && envPort > 0 && envPort !== nginxPort) {
+    return envPort;
+  }
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT || 0);
+  if (Number.isInteger(defaultAppPort) && defaultAppPort > 0 && defaultAppPort !== nginxPort) {
+    return defaultAppPort;
+  }
+  return 3000;
+}
+
+const PORT = resolvePort();
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 // ---- SQLite Database Initialization ----
@@ -103,29 +121,37 @@ app.use('/api', async (req, res) => {
   const ip = forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress || 'unknown';
   const reqPath = req.originalUrl.split('?')[0];
 
-  const out = await handleApi({
-    method: req.method,
-    path: reqPath,
-    headers,
-    body: req.body,
-    ip,
-  });
+  try {
+    const out = await handleApi({
+      method: req.method,
+      path: reqPath,
+      headers,
+      body: req.body,
+      ip,
+    });
 
-  for (const [k, v] of Object.entries(out.headers)) {
-    if (k.toLowerCase() === 'set-cookie' && Array.isArray(v)) {
-      for (const cookie of v) {
-        res.append('Set-Cookie', cookie);
+    for (const [k, v] of Object.entries(out.headers)) {
+      if (k.toLowerCase() === 'set-cookie' && Array.isArray(v)) {
+        for (const cookie of v) {
+          res.append('Set-Cookie', cookie);
+        }
+      } else if (!Array.isArray(v)) {
+        res.setHeader(k, v);
       }
-    } else if (!Array.isArray(v)) {
-      res.setHeader(k, v);
     }
-  }
 
-  if (out.status === 204) {
-    res.status(204).end();
-    return;
+    if (out.status === 204) {
+      res.status(204).end();
+      return;
+    }
+    res.status(out.status).json(out.body);
+  } catch (err) {
+    console.error('[server] Unhandled API error:', err);
+    res.status(500).json({
+      code: 'SERVER_ERROR',
+      message: err instanceof Error ? err.message.slice(0, 100) : 'Unexpected server error.',
+    });
   }
-  res.status(out.status).json(out.body);
 });
 
 // ---- Frontend Hosting (Vite dev middleware in dev, dist/ static SPA fallback in prod) ----

@@ -821,17 +821,29 @@ function sanitizeConfigInput(raw: Partial<PlatformConfig>): PlatformConfig {
 
 export function initDatabaseSchema(db: SqlAdapter): void {
   for (const stmt of SCHEMA_STATEMENTS) {
-    db.exec(stmt);
+    try {
+      db.exec(stmt);
+    } catch (err) {
+      console.error('[initDatabaseSchema] Statement warning:', err);
+    }
   }
-  try {
-    db.exec('ALTER TABLE rewards ADD COLUMN min_referrals_required INTEGER NOT NULL DEFAULT 0');
-  } catch {
-    // Column already exists
-  }
-  try {
-    db.exec('ALTER TABLE packages ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0');
-  } catch {
-    // Column already exists
+  const safeAlters = [
+    'ALTER TABLE rewards ADD COLUMN min_referrals_required INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE packages ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0',
+    "ALTER TABLE users ADD COLUMN admin_added_by TEXT NOT NULL DEFAULT ''",
+    'ALTER TABLE users ADD COLUMN admin_added_at INTEGER',
+    "ALTER TABLE users ADD COLUMN account_status TEXT NOT NULL DEFAULT 'active'",
+    'ALTER TABLE users ADD COLUMN usdt_rate REAL NOT NULL DEFAULT 0',
+    'ALTER TABLE users ADD COLUMN usdt_bonus_rate REAL NOT NULL DEFAULT 0',
+    "ALTER TABLE users ADD COLUMN daily_checkin_date TEXT NOT NULL DEFAULT ''",
+    'ALTER TABLE users ADD COLUMN welcome_bonus_claimed INTEGER NOT NULL DEFAULT 0',
+  ];
+  for (const alterSql of safeAlters) {
+    try {
+      db.exec(alterSql);
+    } catch {
+      // Column already exists
+    }
   }
   const now = Date.now();
   try {
@@ -956,14 +968,19 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
     if (env.sessionSecret && env.sessionSecret.trim().length >= 16) {
       return env.sessionSecret.trim();
     }
-    const existing = db.get<{ value: string }>('SELECT value FROM app_secrets WHERE id = ?', 'session_secret');
-    if (existing?.value) {
-      return existing.value;
-    }
     const generated = bytesToHex(randomBytes(32));
-    db.run('INSERT OR IGNORE INTO app_secrets (id, value) VALUES (?, ?)', 'session_secret', generated);
-    const saved = db.get<{ value: string }>('SELECT value FROM app_secrets WHERE id = ?', 'session_secret');
-    return saved?.value || generated;
+    try {
+      const existing = db.get<{ value: string }>('SELECT value FROM app_secrets WHERE id = ?', 'session_secret');
+      if (existing?.value) {
+        return existing.value;
+      }
+      db.run('INSERT OR IGNORE INTO app_secrets (id, value) VALUES (?, ?)', 'session_secret', generated);
+      const saved = db.get<{ value: string }>('SELECT value FROM app_secrets WHERE id = ?', 'session_secret');
+      return saved?.value || generated;
+    } catch (err) {
+      console.error('[getOrCreateSessionSecret] Fallback warning:', err);
+      return generated;
+    }
   }
 
   const SESSION_SECRET = getOrCreateSessionSecret();
@@ -977,13 +994,17 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
   }
 
   function getPrimaryAdminEmail(): string {
-    const saved = db.get<{ value: string }>(
-      'SELECT value FROM app_secrets WHERE id = ?',
-      'primary_admin_email'
-    );
-    const candidate = saved?.value?.trim().toLowerCase() || '';
-    if (candidate && EMAIL_PATTERN.test(candidate)) {
-      return candidate;
+    try {
+      const saved = db.get<{ value: string }>(
+        'SELECT value FROM app_secrets WHERE id = ?',
+        'primary_admin_email'
+      );
+      const candidate = saved?.value?.trim().toLowerCase() || '';
+      if (candidate && EMAIL_PATTERN.test(candidate)) {
+        return candidate;
+      }
+    } catch {
+      // Fall back to default admin email
     }
     return ADMIN_EMAIL.toLowerCase();
   }
@@ -2607,12 +2628,22 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
     // ---- Admin Authentication Routes (/admin) ----
     if (method === 'GET' && path === '/api/admin/auth/status') {
       const envManaged = isEnvAdminConfigured();
-      const vaultRow = db.get<{ username: string; updated_by: string; updated_at: number }>(
-        'SELECT username, updated_by, updated_at FROM admin_vault WHERE id = ?',
-        'vault'
-      );
+      let vaultRow: { username: string; updated_by: string; updated_at: number } | undefined;
+      try {
+        vaultRow = db.get<{ username: string; updated_by: string; updated_at: number }>(
+          'SELECT username, updated_by, updated_at FROM admin_vault WHERE id = ?',
+          'vault'
+        );
+      } catch (err) {
+        console.error('[admin/auth/status] admin_vault read error:', err);
+      }
       const adminToken = getAdminToken(req.headers);
-      const session = await lookupSession(adminToken, 'admin');
+      let session: { tokenHash: string; userId: string; actorLabel: string } | null = null;
+      try {
+        session = await lookupSession(adminToken, 'admin');
+      } catch (err) {
+        console.error('[admin/auth/status] lookupSession error:', err);
+      }
       let hasAdminUser = false;
       try {
         hasAdminUser = Boolean(
