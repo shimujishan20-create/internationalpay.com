@@ -254,6 +254,14 @@ const SCHEMA_STATEMENTS: string[] = [
     FOREIGN KEY (user_id) REFERENCES users (uid) ON DELETE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS idx_reward_claims_user ON reward_claims (user_id, reward_id, claimed_date)`,
+  `CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users (referred_by, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_payment_methods_user ON payment_methods (user_id, is_default, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_support_messages_user ON support_messages (user_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_support_messages_created ON support_messages (created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_notifications_target ON notifications (target_user_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_tx_user_referral ON transactions (user_id, type, method, sender_account)`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status)`,
+  `CREATE INDEX IF NOT EXISTS idx_tx_status ON transactions (status)`,
 ];
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -852,117 +860,130 @@ export function initDatabaseSchema(db: SqlAdapter): void {
   } catch {
     // Ignore cleanup errors
   }
-  const cfgRow = db.get<{ id: string }>('SELECT id FROM platform_config WHERE id = ?', 'main');
-  if (!cfgRow) {
-    db.run(
-      'INSERT INTO platform_config (id, config_json, updated_at) VALUES (?, ?, ?)',
-      'main',
-      JSON.stringify(DEFAULT_PLATFORM_CONFIG),
-      now
-    );
-  }
-  const pkgCount = db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM packages');
-  if (!pkgCount || Number(pkgCount.cnt) === 0) {
-    for (let idx = 0; idx < USDT_OFFERS.length; idx++) {
-      const offer = USDT_OFFERS[idx];
+  try {
+    const cfgRow = db.get<{ id: string }>('SELECT id FROM platform_config WHERE id = ?', 'main');
+    if (!cfgRow) {
       db.run(
-        `INSERT INTO packages (
-          id, category, range_key, provider, amount, profit, reward_rate,
-          settlement_mins, verified_merchant, view_count, enabled, sort_order, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-        offer.id,
-        offer.category,
-        offer.rangeKey,
-        offer.provider,
-        offer.amount,
-        offer.profit,
-        offer.rewardRate,
-        offer.settlementMins,
-        offer.verifiedMerchant,
-        Math.max(0, Math.round(Number(offer.viewCount || 0))),
-        idx + 1,
+        'INSERT INTO platform_config (id, config_json, updated_at) VALUES (?, ?, ?)',
+        'main',
+        JSON.stringify(DEFAULT_PLATFORM_CONFIG),
         now
       );
     }
+  } catch (err) {
+    console.error('[initDatabaseSchema] platform_config seed warning:', err);
   }
-  const rewardCount = db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM rewards');
-  if (!rewardCount || Number(rewardCount.cnt) === 0) {
-    const defaultRewards = [
-      {
-        id: 'rwd_task_complete',
-        title: 'টাস্ক কমপ্লিট বোনাস',
-        description: 'সফলভাবে টাস্ক সম্পন্ন করে সরাসরি আপনার একাউন্টে অতিরিক্ত নগদ রিওয়ার্ড ক্লেইম করুন।',
-        category: 'task_complete',
-        rewardAmount: 2.0,
-        bonusPercent: 0,
-        minDepositRequired: 0,
-        minOrdersRequired: 3,
-        minReferralsRequired: 0,
-        frequency: 'daily',
-        badgeText: 'টাস্ক বোনাস',
-        enabled: 1,
-        sortOrder: 1,
-      },
-      {
-        id: 'rwd_refer_complete',
-        title: 'রেফার কমপ্লিট বোনাস (মিনিমাম ৮টি টাস্ক)',
-        description: 'টিম সদস্যদের রেফার করুন এবং কমপক্ষে ৮টি টাস্ক সম্পন্ন করে এক্সক্লুসিভ রিওয়ার্ড লুফে নিন।',
-        category: 'refer_complete',
-        rewardAmount: 5.0,
-        bonusPercent: 0,
-        minDepositRequired: 0,
-        minOrdersRequired: 8,
-        minReferralsRequired: 1,
-        frequency: 'once',
-        badgeText: '৮টি টাস্ক আবশ্যক',
-        enabled: 1,
-        sortOrder: 2,
-      },
-      {
-        id: 'rwd_deposit_bonus',
-        title: 'ডিপোজিট বোনাস',
-        description: 'যেকোনো অনুমোদিত ডিপোজিট বা জমার বিপরীতে অতিরিক্ত ব্যালেন্স বোনাস পেয়ে যান।',
-        category: 'deposit_bonus',
-        rewardAmount: 3.0,
-        bonusPercent: 5,
-        minDepositRequired: 10,
-        minOrdersRequired: 0,
-        minReferralsRequired: 0,
-        frequency: 'once',
-        badgeText: 'জমা বোনাস',
-        enabled: 1,
-        sortOrder: 3,
-      },
-    ];
-    for (const r of defaultRewards) {
-      db.run(
-        `INSERT INTO rewards (
-          id, title, description, category, reward_amount, bonus_percent,
-          min_deposit_required, min_orders_required, min_referrals_required, frequency, badge_text,
-          enabled, sort_order, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        r.id,
-        r.title,
-        r.description,
-        r.category,
-        r.rewardAmount,
-        r.bonusPercent,
-        r.minDepositRequired,
-        r.minOrdersRequired,
-        r.minReferralsRequired,
-        r.frequency,
-        r.badgeText,
-        r.enabled,
-        r.sortOrder,
-        now,
-        now
-      );
+  try {
+    const pkgCount = db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM packages');
+    if (!pkgCount || Number(pkgCount.cnt) === 0) {
+      for (let idx = 0; idx < USDT_OFFERS.length; idx++) {
+        const offer = USDT_OFFERS[idx];
+        db.run(
+          `INSERT INTO packages (
+            id, category, range_key, provider, amount, profit, reward_rate,
+            settlement_mins, verified_merchant, view_count, enabled, sort_order, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          offer.id,
+          offer.category,
+          offer.rangeKey,
+          offer.provider,
+          offer.amount,
+          offer.profit,
+          offer.rewardRate,
+          offer.settlementMins,
+          offer.verifiedMerchant,
+          Math.max(0, Math.round(Number(offer.viewCount || 0))),
+          idx + 1,
+          now
+        );
+      }
     }
+  } catch (err) {
+    console.error('[initDatabaseSchema] packages seed warning:', err);
+  }
+  try {
+    const rewardCount = db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM rewards');
+    if (!rewardCount || Number(rewardCount.cnt) === 0) {
+      const defaultRewards = [
+        {
+          id: 'rwd_task_complete',
+          title: 'টাস্ক কমপ্লিট বোনাস',
+          description: 'সফলভাবে টাস্ক সম্পন্ন করে সরাসরি আপনার একাউন্টে অতিরিক্ত নগদ রিওয়ার্ড ক্লেইম করুন।',
+          category: 'task_complete',
+          rewardAmount: 2.0,
+          bonusPercent: 0,
+          minDepositRequired: 0,
+          minOrdersRequired: 3,
+          minReferralsRequired: 0,
+          frequency: 'daily',
+          badgeText: 'টাস্ক বোনাস',
+          enabled: 1,
+          sortOrder: 1,
+        },
+        {
+          id: 'rwd_refer_complete',
+          title: 'রেফার কমপ্লিট বোনাস (মিনিমাম ৮টি টাস্ক)',
+          description: 'টিম সদস্যদের রেফার করুন এবং কমপক্ষে ৮টি টাস্ক সম্পন্ন করে এক্সক্লুসিভ রিওয়ার্ড লুফে নিন।',
+          category: 'refer_complete',
+          rewardAmount: 5.0,
+          bonusPercent: 0,
+          minDepositRequired: 0,
+          minOrdersRequired: 8,
+          minReferralsRequired: 1,
+          frequency: 'once',
+          badgeText: '৮টি টাস্ক আবশ্যক',
+          enabled: 1,
+          sortOrder: 2,
+        },
+        {
+          id: 'rwd_deposit_bonus',
+          title: 'ডিপোজিট বোনাস',
+          description: 'যেকোনো অনুমোদিত ডিপোজিট বা জমার বিপরীতে অতিরিক্ত ব্যালেন্স বোনাস পেয়ে যান।',
+          category: 'deposit_bonus',
+          rewardAmount: 3.0,
+          bonusPercent: 5,
+          minDepositRequired: 10,
+          minOrdersRequired: 0,
+          minReferralsRequired: 0,
+          frequency: 'once',
+          badgeText: 'জমা বোনাস',
+          enabled: 1,
+          sortOrder: 3,
+        },
+      ];
+      for (const r of defaultRewards) {
+        db.run(
+          `INSERT INTO rewards (
+            id, title, description, category, reward_amount, bonus_percent,
+            min_deposit_required, min_orders_required, min_referrals_required, frequency, badge_text,
+            enabled, sort_order, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          r.id,
+          r.title,
+          r.description,
+          r.category,
+          r.rewardAmount,
+          r.bonusPercent,
+          r.minDepositRequired,
+          r.minOrdersRequired,
+          r.minReferralsRequired,
+          r.frequency,
+          r.badgeText,
+          r.enabled,
+          r.sortOrder,
+          now,
+          now
+        );
+      }
+    }
+  } catch (err) {
+    console.error('[initDatabaseSchema] rewards seed warning:', err);
   }
 }
 
 export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
   const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  let totalUsersCache: { count: number; expiresAt: number } | null = null;
 
   function getOrCreateSessionSecret(): string {
     if (env.sessionSecret && env.sessionSecret.trim().length >= 16) {
@@ -1693,20 +1714,35 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
           uid
         )
         .map(mapNotifRow);
-      const teamRow = db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users WHERE referred_by = ?', profile.referralCode);
       const teamUserRows = db.all(
         'SELECT uid, short_code, email, display_name, total_deposit, total_income, created_at FROM users WHERE referred_by = ? ORDER BY created_at DESC LIMIT 100',
         profile.referralCode
       );
+      const teamCount =
+        teamUserRows.length < 100
+          ? teamUserRows.length
+          : Number(
+              db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users WHERE referred_by = ?', profile.referralCode)
+                ?.cnt || teamUserRows.length
+            );
+      const refCommRows =
+        teamUserRows.length > 0
+          ? db.all<{ sender_account: string; sum_comm: number }>(
+              `SELECT sender_account, SUM(amount) as sum_comm
+               FROM transactions
+               WHERE user_id = ? AND type = 'bonus' AND method = 'Referral'
+               GROUP BY sender_account`,
+              uid
+            )
+          : [];
+      const refCommMap = new Map<string, number>();
+      for (const row of refCommRows) {
+        refCommMap.set(String(row.sender_account || ''), Number(row.sum_comm || 0));
+      }
       const lvl1Percent = platformConfig.referralLevels[0]?.percent ?? 5;
       const teamMembers = teamUserRows.map((u: any) => {
         const dep = Number(u.total_deposit || 0);
-        const commRow = db.get<{ sum_comm: number }>(
-          "SELECT SUM(amount) as sum_comm FROM transactions WHERE user_id = ? AND type = 'bonus' AND method = 'Referral' AND sender_account = ?",
-          uid,
-          String(u.short_code)
-        );
-        const recordedComm = Number(commRow?.sum_comm || 0);
+        const recordedComm = refCommMap.get(String(u.short_code)) || 0;
         const calculatedComm = roundMoney((dep * lvl1Percent) / 100);
         const commissionEarned = recordedComm > 0 ? roundMoney(recordedComm) : calculatedComm;
         return {
@@ -1738,7 +1774,15 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         "SELECT COUNT(*) as cnt FROM orders WHERE user_id = ? AND status = 'completed'",
         uid
       );
-      const totalPlatformUsersRow = db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users');
+      const nowForCache = Date.now();
+      let totalPlatformUsers: number;
+      if (totalUsersCache && totalUsersCache.expiresAt > nowForCache) {
+        totalPlatformUsers = totalUsersCache.count;
+      } else {
+        const totalPlatformUsersRow = db.get<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users');
+        totalPlatformUsers = Number(totalPlatformUsersRow?.cnt || 0);
+        totalUsersCache = { count: totalPlatformUsers, expiresAt: nowForCache + 5 * 60_000 };
+      }
 
       return json(req.headers, 200, {
         profile,
@@ -1752,8 +1796,8 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         rewards,
         rewardClaims,
         completedOrderCount: Number(completedOrderRow?.cnt || 0),
-        totalPlatformUsers: Number(totalPlatformUsersRow?.cnt || 0),
-        teamCount: Number(teamRow?.cnt || 0),
+        totalPlatformUsers,
+        teamCount,
         teamMembers,
       });
     }
@@ -2883,18 +2927,41 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
     if (method === 'GET' && path === '/api/admin/bootstrap') {
       const adminAuth = await requireAdmin(req);
       if ('status' in adminAuth) return adminAuth;
-      const config = readPlatformConfig();
-      const primaryAdminEmail = getPrimaryAdminEmail();
-      const reviews = db.all('SELECT * FROM pending_reviews ORDER BY created_at DESC LIMIT 120').map(mapReviewRow);
-      const users = db.all('SELECT * FROM users ORDER BY created_at DESC LIMIT 200').map(mapUserRow);
-      const packages = db.all('SELECT * FROM packages ORDER BY sort_order ASC, amount ASC LIMIT 120').map(mapPackageRow);
-      const rewards = db.all('SELECT * FROM rewards ORDER BY sort_order ASC, created_at DESC LIMIT 80').map(mapRewardRow);
-      const notifications = db.all('SELECT * FROM notifications ORDER BY created_at DESC LIMIT 80').map(mapNotifRow);
-      const rawSupportRows = db.all(
-        `SELECT sm.*, u.email AS user_email, u.display_name AS user_display_name, u.short_code AS user_short_code
-         FROM support_messages sm
-         LEFT JOIN users u ON u.uid = sm.user_id
-         ORDER BY sm.created_at ASC LIMIT 800`
+      const runStep = <T,>(step: string, fn: () => T): T => {
+        try {
+          return fn();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(`[admin/bootstrap:${step}]`, err);
+          throw new Error(`bootstrap.${step}: ${msg}`);
+        }
+      };
+      const config = runStep('config', () => readPlatformConfig());
+      const primaryAdminEmail = runStep('primary_email', () => getPrimaryAdminEmail());
+      const reviews = runStep('pending_reviews', () =>
+        db.all('SELECT * FROM pending_reviews ORDER BY created_at DESC LIMIT 120').map(mapReviewRow)
+      );
+      const users = runStep('users', () =>
+        db.all('SELECT * FROM users ORDER BY created_at DESC LIMIT 200').map(mapUserRow)
+      );
+      const packages = runStep('packages', () =>
+        db.all('SELECT * FROM packages ORDER BY sort_order ASC, amount ASC LIMIT 120').map(mapPackageRow)
+      );
+      const rewards = runStep('rewards', () =>
+        db.all('SELECT * FROM rewards ORDER BY sort_order ASC, created_at DESC LIMIT 80').map(mapRewardRow)
+      );
+      const notifications = runStep('notifications', () =>
+        db.all('SELECT * FROM notifications ORDER BY created_at DESC LIMIT 80').map(mapNotifRow)
+      );
+      const rawSupportRows = runStep('support_messages', () =>
+        db
+          .all(
+            `SELECT sm.*, u.email AS user_email, u.display_name AS user_display_name, u.short_code AS user_short_code
+             FROM support_messages sm
+             LEFT JOIN users u ON u.uid = sm.user_id
+             ORDER BY sm.created_at DESC LIMIT 300`
+          )
+          .reverse()
       );
       const threadMap = new Map<
         string,
@@ -2930,73 +2997,83 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
       const supportThreads = Array.from(threadMap.values()).sort(
         (a, b) => Number(b.needsReply) - Number(a.needsReply) || b.lastMessageAtMs - a.lastMessageAtMs
       );
-      const transactions = db
-        .all(
-          `SELECT t.*, u.email AS user_email, u.short_code AS user_short_code
-           FROM transactions t
-           LEFT JOIN users u ON u.uid = t.user_id
-           ORDER BY t.created_at DESC LIMIT 250`
-        )
-        .map((r) => ({
-          ...mapTxRow(r),
-          userEmail: String(r.user_email || ''),
-          userShortCode: String(r.user_short_code || ''),
-        }));
-      const orders = db
-        .all(
-          `SELECT o.*, u.email AS user_email, u.short_code AS user_short_code
-           FROM orders o
-           LEFT JOIN users u ON u.uid = o.user_id
-           ORDER BY o.created_at DESC LIMIT 250`
-        )
-        .map((r) => ({
-          ...mapOrderRow(r),
-          userEmail: String(r.user_email || ''),
-          userShortCode: String(r.user_short_code || ''),
-        }));
+      const transactions = runStep('transactions', () =>
+        db
+          .all(
+            `SELECT t.*, u.email AS user_email, u.short_code AS user_short_code
+             FROM transactions t
+             LEFT JOIN users u ON u.uid = t.user_id
+             ORDER BY t.created_at DESC LIMIT 250`
+          )
+          .map((r) => ({
+            ...mapTxRow(r),
+            userEmail: String(r.user_email || ''),
+            userShortCode: String(r.user_short_code || ''),
+          }))
+      );
+      const orders = runStep('orders', () =>
+        db
+          .all(
+            `SELECT o.*, u.email AS user_email, u.short_code AS user_short_code
+             FROM orders o
+             LEFT JOIN users u ON u.uid = o.user_id
+             ORDER BY o.created_at DESC LIMIT 250`
+          )
+          .map((r) => ({
+            ...mapOrderRow(r),
+            userEmail: String(r.user_email || ''),
+            userShortCode: String(r.user_short_code || ''),
+          }))
+      );
       const todayIso = getTodayIsoDate();
       const todayStartMs = Date.parse(`${todayIso}T00:00:00Z`) || 0;
-      const userTotalsRow = db.get<{
-        total_users: number;
-        verified_users: number;
-        suspended_users: number;
-        total_balance: number;
-      }>(
-        `SELECT
-          COUNT(*) AS total_users,
-          SUM(CASE WHEN email_verified = 1 THEN 1 ELSE 0 END) AS verified_users,
-          SUM(CASE WHEN account_status = 'suspended' THEN 1 ELSE 0 END) AS suspended_users,
-          SUM(balance) AS total_balance
-         FROM users`
+      const userTotalsRow = runStep('user_totals', () =>
+        db.get<{
+          total_users: number;
+          verified_users: number;
+          suspended_users: number;
+          total_balance: number;
+        }>(
+          `SELECT
+            COUNT(*) AS total_users,
+            SUM(CASE WHEN email_verified = 1 THEN 1 ELSE 0 END) AS verified_users,
+            SUM(CASE WHEN account_status = 'suspended' THEN 1 ELSE 0 END) AS suspended_users,
+            SUM(balance) AS total_balance
+           FROM users`
+        )
       );
-      const txTotalsRow = db.get<{
-        dep_approved: number;
-        wd_approved: number;
-        ref_paid: number;
-        today_dep: number;
-        today_wd: number;
-      }>(
-        `SELECT
-          SUM(CASE WHEN type = 'deposit' AND status = 'completed' THEN amount ELSE 0 END) AS dep_approved,
-          SUM(CASE WHEN type = 'withdraw' AND status = 'completed' AND method != 'Admin' THEN amount ELSE 0 END) AS wd_approved,
-          SUM(CASE WHEN type = 'bonus' AND status = 'completed' AND method = 'Referral' THEN amount ELSE 0 END) AS ref_paid,
-          SUM(CASE WHEN type = 'deposit' AND status = 'completed' AND updated_at >= ? THEN amount ELSE 0 END) AS today_dep,
-          SUM(CASE WHEN type = 'withdraw' AND status = 'completed' AND method != 'Admin' AND updated_at >= ? THEN amount ELSE 0 END) AS today_wd
-         FROM transactions`,
-        todayStartMs,
-        todayStartMs
+      const txTotalsRow = runStep('tx_totals', () =>
+        db.get<{
+          dep_approved: number;
+          wd_approved: number;
+          ref_paid: number;
+          today_dep: number;
+          today_wd: number;
+        }>(
+          `SELECT
+            SUM(CASE WHEN type = 'deposit' AND status = 'completed' THEN amount ELSE 0 END) AS dep_approved,
+            SUM(CASE WHEN type = 'withdraw' AND status = 'completed' AND method != 'Admin' THEN amount ELSE 0 END) AS wd_approved,
+            SUM(CASE WHEN type = 'bonus' AND status = 'completed' AND method = 'Referral' THEN amount ELSE 0 END) AS ref_paid,
+            SUM(CASE WHEN type = 'deposit' AND status = 'completed' AND updated_at >= ? THEN amount ELSE 0 END) AS today_dep,
+            SUM(CASE WHEN type = 'withdraw' AND status = 'completed' AND method != 'Admin' AND updated_at >= ? THEN amount ELSE 0 END) AS today_wd
+           FROM transactions`,
+          todayStartMs,
+          todayStartMs
+        )
       );
-      const orderTotalsRow = db.get<{
-        orders_vol: number;
-        orders_profit: number;
-        today_orders: number;
-      }>(
-        `SELECT
-          SUM(CASE WHEN status IN ('submitted', 'completed', 'active') THEN amount ELSE 0 END) AS orders_vol,
-          SUM(CASE WHEN status = 'completed' THEN profit ELSE 0 END) AS orders_profit,
-          SUM(CASE WHEN status IN ('submitted', 'completed', 'active') AND created_at >= ? THEN 1 ELSE 0 END) AS today_orders
-         FROM orders`,
-        todayStartMs
+      const orderTotalsRow = runStep('order_totals', () =>
+        db.get<{
+          orders_vol: number;
+          orders_profit: number;
+          today_orders: number;
+        }>(
+          `SELECT
+            SUM(CASE WHEN status IN ('submitted', 'completed', 'active') THEN amount ELSE 0 END) AS orders_vol,
+            SUM(CASE WHEN status = 'completed' THEN profit ELSE 0 END) AS orders_profit,
+            SUM(CASE WHEN status IN ('submitted', 'completed', 'active') AND created_at >= ? THEN 1 ELSE 0 END) AS today_orders
+           FROM orders`,
+          todayStartMs
+        )
       );
       const analytics = {
         totalUsers: Number(userTotalsRow?.total_users || 0),
@@ -3014,19 +3091,23 @@ export function createApiEngine(db: SqlAdapter, env: BackendEnv) {
         openSupportThreads: supportThreads.filter((th) => th.needsReply).length,
         pendingReviewsCount: reviews.filter((r) => r.status === 'pending').length,
       };
-      const adminMembers = db
-        .all('SELECT uid, email, display_name, admin_added_by, admin_added_at, created_at FROM users WHERE is_admin = 1')
-        .map((r) => ({
-          uid: String(r.uid),
-          email: String(r.email),
-          displayName: String(r.display_name),
-          addedBy: String(r.admin_added_by || 'System'),
-          createdAtMs: Number(r.admin_added_at || r.created_at),
-        }));
+      const adminMembers = runStep('admin_members', () =>
+        db
+          .all('SELECT uid, email, display_name, admin_added_by, admin_added_at, created_at FROM users WHERE is_admin = 1')
+          .map((r) => ({
+            uid: String(r.uid),
+            email: String(r.email),
+            displayName: String(r.display_name),
+            addedBy: String(r.admin_added_by || 'System'),
+            createdAtMs: Number(r.admin_added_at || r.created_at),
+          }))
+      );
       const envManaged = isEnvAdminConfigured();
-      const vaultRow = db.get<{ username: string; updated_by: string; updated_at: number }>(
-        'SELECT username, updated_by, updated_at FROM admin_vault WHERE id = ?',
-        'vault'
+      const vaultRow = runStep('admin_vault', () =>
+        db.get<{ username: string; updated_by: string; updated_at: number }>(
+          'SELECT username, updated_by, updated_at FROM admin_vault WHERE id = ?',
+          'vault'
+        )
       );
       const adminToken = getAdminToken(req.headers);
       const refreshCookies = adminToken

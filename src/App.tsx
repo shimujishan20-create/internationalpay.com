@@ -385,7 +385,7 @@ function EarningPayApp() {
     sync();
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') sync();
-    }, 8000);
+    }, 60_000);
     return () => {
       cancelled = true;
       window.clearInterval(id);
@@ -449,17 +449,28 @@ function EarningPayApp() {
         }
       }
     } catch (err) {
-      const detail =
-        err instanceof ApiError
-          ? ` (${err.status}${err.code ? ` ${err.code}` : ''}${
-              err.message && err.message !== err.code ? ` — ${err.message}` : ''
-            })`
-          : ' (NETWORK_ERROR)';
-      setAdminStatusError(
-        lang === 'bn'
-          ? `সার্ভার থেকে অ্যাডমিন স্ট্যাটাস লোড করা যায়নি${detail}। পুনরায় চেষ্টা করুন।`
-          : `Could not verify admin status from the server${detail}. Please retry.`
-      );
+      const isDoQuota =
+        err instanceof ApiError &&
+        /Exceeded allowed rows read or written|Durable Objects free tier/i.test(err.message || '');
+      if (isDoQuota) {
+        setAdminStatusError(
+          lang === 'bn'
+            ? 'Cloudflare Free টিয়ারের দৈনিক ডাটাবেস রিড/রাইট লিমিট শেষ হয়ে গেছে। আপনার সব ডাটা নিরাপদ আছে। এটি প্রতিদিন সকাল ৬টায় (00:00 UTC) রিসেট হয়, অথবা সাথে সাথে চালু করতে Cloudflare Workers Paid ($5/মাস) প্ল্যানে আপগ্রেড করুন।'
+            : 'Cloudflare Free tier daily Durable Objects row limit has been exceeded. Your data is safe. The limit resets daily at 00:00 UTC, or upgrade to Cloudflare Workers Paid ($5/mo) to restore access immediately.'
+        );
+      } else {
+        const detail =
+          err instanceof ApiError
+            ? ` (${err.status}${err.code ? ` ${err.code}` : ''}${
+                err.message && err.message !== err.code ? ` — ${err.message}` : ''
+              })`
+            : ' (NETWORK_ERROR)';
+        setAdminStatusError(
+          lang === 'bn'
+            ? `সার্ভার থেকে অ্যাডমিন স্ট্যাটাস লোড করা যায়নি${detail}। পুনরায় চেষ্টা করুন।`
+            : `Could not verify admin status from the server${detail}. Please retry.`
+        );
+      }
     } finally {
       setAdminStatusLoaded(true);
     }
@@ -485,7 +496,7 @@ function EarningPayApp() {
           }
         }
       });
-    }, 8000);
+    }, 60_000);
     return () => window.clearInterval(id);
   }, [isAdminRoute, adminAuthenticated, loadAdminBootstrap]);
 

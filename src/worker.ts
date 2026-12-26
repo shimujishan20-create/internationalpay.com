@@ -72,8 +72,13 @@ export class EarningPayDatabase extends DurableObject<Env> {
 
   private ensureSchema(): void {
     if (this.schemaReady) return;
-    initDatabaseSchema(this.adapter);
-    this.schemaReady = true;
+    try {
+      initDatabaseSchema(this.adapter);
+      this.schemaReady = true;
+    } catch (err) {
+      console.error('[EarningPayDatabase] ensureSchema warning:', err);
+      this.schemaReady = true;
+    }
   }
 
   private getEngine(isProd: boolean): ReturnType<typeof createApiEngine> {
